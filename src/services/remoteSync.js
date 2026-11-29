@@ -141,3 +141,17 @@ export function hydrateFromServer() {
   }
   return hydration;
 }
+
+/** Muat ulang daftar tugas dari server (mis. setelah sinkronisasi Google mengubah tugas di server). */
+export async function refreshTasksFromServer() {
+  if (!enabled()) return false;
+  await flushSync(); // pastikan perubahan lokal sudah terkirim sebelum menimpa snapshot
+  const rows = unwrap(await api.get("/tasks"));
+  const res = RESOURCES.tasks;
+  const list = rows.map(res.fromApi);
+  snapshots.tasks.clear();
+  list.forEach((item) => snapshots.tasks.set(String(item.id), JSON.stringify(res.toApi(item))));
+  writeJSON(res.key, list);
+  window.dispatchEvent(new CustomEvent("getdone:tasks-changed"));
+  return true;
+}

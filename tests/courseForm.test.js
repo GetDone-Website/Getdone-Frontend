@@ -136,3 +136,8 @@ test("edit: isian yang DIUBAH tetap divalidasi", () => {
   assert.match(applyCourseEdit({ ...form, desc: "x".repeat(2001) }, old, [old]).error, /2000/);
   assert.equal(applyCourseEdit({ ...form, day: "Hari" }, old, [old]).error, "Hari atau SKS tidak valid.");
 });
+
+test("kode mata kuliah boleh sampai 12 karakter, 13 ditolak", () => {
+  assert.equal(validateCourseForm({ ...base, code: "ABCD12345678" }, []), null);
+  assert.match(validateCourseForm({ ...base, code: "ABCD123456789" }, []), /2-12/);
+});

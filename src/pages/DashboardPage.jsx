@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import DashboardCalendar from "../components/calendar/DashboardCalendar.jsx";
 import TaskRow from "../components/dashboard/TaskRow.jsx";
 import { usePageMeta } from "../hooks/usePageMeta.js";
 import { courseLabel } from "../services/academicData.js";
@@ -79,6 +80,11 @@ export default function DashboardPage() {
     setDraft(newDraft());
   };
 
+  const addTaskOnDate = (key) => {
+    setDraft({ ...newDraft(), deadline: `${key}T23:59` });
+    setModalOpen(true);
+  };
+
   const todayCourses = courses.filter((c) => c.semesterStatus === "current" && c.day === new Date().toLocaleDateString("id-ID", { weekday: "long" }));
 
   return (
@@ -119,6 +125,7 @@ export default function DashboardPage() {
           <div><div className="font-headline-sm text-headline-sm font-bold">Mulai Sesi Fokus Pomodoro Baru</div><div className="font-body-sm text-body-sm opacity-85">Selesaikan tugas Anda dan catat waktu belajar.</div></div>
           <Link to="/analytics" className="rounded-xl bg-surface-clean text-primary px-space-md py-space-sm font-semibold flex items-center justify-center gap-2"><span className="material-symbols-outlined">play_arrow</span>Buka Timer</Link>
         </div>
+        <DashboardCalendar tasks={tasks} courses={courses} onToggleTask={toggleTask} onAddTask={addTaskOnDate} />
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter items-start">
           <div className="lg:col-span-8 flex flex-col gap-space-md">
             <div className="flex items-center justify-between gap-3 flex-wrap">

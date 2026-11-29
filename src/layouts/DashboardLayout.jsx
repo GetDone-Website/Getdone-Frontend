@@ -5,6 +5,7 @@ import { API_ENABLED } from "../services/api.js";
 import { hydrateFromServer } from "../services/remoteSync.js";
 import ThemeToggle from "../components/common/ThemeToggle.jsx";
 import NotificationBell from "../components/common/NotificationBell.jsx";
+import { useGoogleSync } from "../hooks/useGoogleSync.js";
 import { usePageMeta } from "../hooks/usePageMeta.js";
 import { resolveOnboardingPeriod } from "../services/onboardingService.js";
 import { readFlag, readJSON, writeFlag } from "../services/storage.js";
@@ -25,6 +26,7 @@ const NAV_ITEMS = [
 
 /** Layout halaman internal: sidebar + header responsif, isi halaman lewat <Outlet />. */
 export default function DashboardLayout() {
+  useGoogleSync();
   const { session, logout } = useAuth();
   const { pathname } = useLocation();
   usePageMeta({ bodyClass: "app-page" });
