@@ -8,6 +8,7 @@ export const ROUTES = {
   tasks: "/tasks",
   analytics: "/analytics",
   profile: "/profile",
+  notifications: "/notifications",
 };
 
 // Kunci localStorage dipertahankan sama dengan versi HTML agar data demo lama tetap terbaca.
@@ -20,7 +21,9 @@ export const STORAGE_KEYS = {
   tasks: "getdone_tasks_v1",
   focusSettings: "getdoneFocusSettings",
   focusSettingsHidden: "getdoneFocusSettingsHidden",
+  pomodoroRuntime: "getdonePomodoroRuntime",
   preferences: "getdonePreferences",
+  notificationsRead: "getdoneNotificationsRead",
   theme: "getdoneTheme",
   token: "getdoneToken",
   focusSessions: "getdoneFocusSessions",

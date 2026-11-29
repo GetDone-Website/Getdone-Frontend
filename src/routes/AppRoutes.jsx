@@ -11,6 +11,7 @@ import CoursesPage from "../pages/CoursesPage.jsx";
 import TasksPage from "../pages/TasksPage.jsx";
 import AnalyticsPage from "../pages/AnalyticsPage.jsx";
 import ProfilePage from "../pages/ProfilePage.jsx";
+import NotificationsPage from "../pages/NotificationsPage.jsx";
 import { ROUTES } from "../utils/constants.js";
 
 export default function AppRoutes() {
@@ -34,6 +35,7 @@ export default function AppRoutes() {
           <Route path={ROUTES.tasks} element={<TasksPage />} />
           <Route path={ROUTES.analytics} element={<AnalyticsPage />} />
           <Route path={ROUTES.profile} element={<ProfilePage />} />
+          <Route path={ROUTES.notifications} element={<NotificationsPage />} />
         </Route>
       </Route>
 

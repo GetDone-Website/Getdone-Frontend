@@ -4,6 +4,7 @@ import { useAuth } from "../hooks/useAuth.js";
 import { API_ENABLED } from "../services/api.js";
 import { hydrateFromServer } from "../services/remoteSync.js";
 import ThemeToggle from "../components/common/ThemeToggle.jsx";
+import NotificationBell from "../components/common/NotificationBell.jsx";
 import { usePageMeta } from "../hooks/usePageMeta.js";
 import { resolveOnboardingPeriod } from "../services/onboardingService.js";
 import { readFlag, readJSON, writeFlag } from "../services/storage.js";
@@ -158,13 +159,7 @@ export default function DashboardLayout() {
           </div>
           <div className="flex items-center gap-2 sm:gap-4 lg:gap-5 flex-shrink-0">
             <ThemeToggle />
-            <button
-              className="hidden sm:inline-flex p-2 rounded-lg text-on-surface-variant hover:bg-surface-container-high hover:text-on-surface transition-colors"
-              type="button"
-              aria-label="Notifikasi"
-            >
-              <span className="material-symbols-outlined text-[20px]">notifications</span>
-            </button>
+            <NotificationBell />
             <div className="hidden sm:block h-5 w-[1px] bg-border-subtle mx-0.5"></div>
             <Link
               to="/profile"

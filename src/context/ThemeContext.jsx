@@ -15,6 +15,7 @@ const THEMED_PATHS = [
   ROUTES.tasks,
   ROUTES.analytics,
   ROUTES.profile,
+  ROUTES.notifications,
 ];
 
 function readStoredTheme() {
