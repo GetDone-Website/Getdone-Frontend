@@ -1,6 +1,7 @@
 import { STORAGE_KEYS } from "../utils/constants.js";
 import { API_ENABLED } from "./api.js";
 import { getOnboarding, slug, taskMatchesCourse } from "./academicData.js";
+import { saveOnboarding } from "./onboardingService.js";
 import { syncCollection } from "./remoteSync.js";
 import { readJSON, writeJSON } from "./storage.js";
 import { DAYS, TIME_RE, applyCourseEdit, normalizeFormFields, validateCourseForm } from "./courseForm.js";
@@ -42,14 +43,12 @@ function normalize(course) {
   };
 }
 
-/** Menarik data onboarding ke daftar mata kuliah tanpa menimpa data yang pernah diedit. */
-function syncOnboarding(courses) {
-  const plan = getOnboarding();
+function mergePlanCourses(courses, { courses: planCourses = [], arrears: planArrears = [], activeSemester = 1 } = {}) {
   let changed = false;
   const exists = (name, status) =>
     courses.some((c) => c.name.toLowerCase() === String(name || "").trim().toLowerCase() && (!status || c.semesterStatus === status));
-  (Array.isArray(plan.courses) ? plan.courses : []).forEach((item, index) => {
-    const name = String(item.name || "").trim();
+  (Array.isArray(planCourses) ? planCourses : []).forEach((item, index) => {
+    const name = String(item?.name || "").trim();
     if (!name || exists(name, "current")) return;
     courses.push({
       id: `onboard-${slug(name) || index + 1}`, name,
@@ -57,12 +56,12 @@ function syncOnboarding(courses) {
       sks: Number(item.credits || item.sks) || 3, desc: "Ditambahkan saat onboarding",
       lecturer: "Belum ditentukan", img: "", day: "Senin", time: "08:00 - 09:00",
       room: "Belum ditentukan", active: 0, progress: 0, accent: ACCENTS[courses.length % ACCENTS.length],
-      semesterStatus: "current", semesterNumber: Number(plan.activeSemester) || 1, resultStatus: "",
+      semesterStatus: "current", semesterNumber: Number(activeSemester) || 1, resultStatus: "",
     });
     changed = true;
   });
-  (Array.isArray(plan.arrears) ? plan.arrears : []).forEach((item, index) => {
-    const name = String(item.name || "").trim();
+  (Array.isArray(planArrears) ? planArrears : []).forEach((item, index) => {
+    const name = String(item?.name || "").trim();
     if (!name || exists(name, "failed")) return;
     courses.push({
       id: `arrear-${slug(name) || index + 1}`, name,
@@ -70,17 +69,45 @@ function syncOnboarding(courses) {
       sks: Number(item.credits || item.sks) || 3, desc: "Mata kuliah tanggungan dari onboarding",
       lecturer: "Belum ditentukan", img: "", day: "Senin", time: "08:00 - 09:00",
       room: "Riwayat semester sebelumnya", active: 0, progress: 0, accent: ACCENTS[courses.length % ACCENTS.length],
-      semesterStatus: "failed", resultStatus: "failed", semesterNumber: Math.max(1, (Number(plan.activeSemester) || 1) - 1),
+      semesterStatus: "failed", resultStatus: "failed", semesterNumber: Math.max(1, (Number(activeSemester) || 1) - 1),
     });
     changed = true;
   });
   return changed;
 }
 
+/** Mengimpor mata kuliah dari langkah onboarding secara langsung saat setup selesai. */
+export function importOnboardingCourses(plan) {
+  const stored = readJSON(STORAGE_KEYS.courses, null);
+  const courses = (Array.isArray(stored) ? stored : (API_ENABLED ? [] : JSON.parse(JSON.stringify(SEED)))).map(normalize);
+  const changed = mergePlanCourses(courses, plan);
+  if (changed || !Array.isArray(stored)) saveCourses(courses);
+  return courses;
+}
+
+/**
+ * Menarik data onboarding hanya bila `coursesSynced === false` (setup baru yang belum diimpor).
+ * Data lama yang belum memiliki flag `coursesSynced` hanya ditandai `coursesSynced: true` tanpa mengimpor ulang
+ * agar mata kuliah default yang sudah dihapus tidak pernah muncul kembali saat login.
+ */
+function syncOnboarding(courses) {
+  const plan = getOnboarding();
+  if (!plan || typeof plan !== "object" || plan.coursesSynced === true) {
+    return { changed: false, markSynced: null };
+  }
+  const planCourses = Array.isArray(plan.courses) ? plan.courses : [];
+  const planArrears = Array.isArray(plan.arrears) ? plan.arrears : [];
+  const hasData = Boolean(plan.savedAt || plan.entryYear || plan.activeSemester || planCourses.length || planArrears.length);
+  if (!hasData) return { changed: false, markSynced: null };
+
+  const changed = plan.coursesSynced === false ? mergePlanCourses(courses, plan) : false;
+  return { changed, markSynced: () => saveOnboarding({ ...plan, coursesSynced: true }) };
+}
+
 export function saveCourses(courses) {
   const ok = writeJSON(STORAGE_KEYS.courses, courses);
   syncCollection("courses", courses); // no-op bila backend tidak aktif
-  if (ok) window.dispatchEvent(new CustomEvent("getdone:courses-changed"));
+  if (ok && typeof window !== "undefined") window.dispatchEvent(new CustomEvent("getdone:courses-changed"));
   return ok;
 }
 
@@ -88,8 +115,9 @@ export function saveCourses(courses) {
 export function loadCourses() {
   const stored = readJSON(STORAGE_KEYS.courses, null);
   const courses = (Array.isArray(stored) ? stored : (API_ENABLED ? [] : JSON.parse(JSON.stringify(SEED)))).map(normalize);
-  const changed = syncOnboarding(courses);
+  const { changed, markSynced } = syncOnboarding(courses);
   if (changed || !Array.isArray(stored)) saveCourses(courses);
+  markSynced?.();
   return courses;
 }
 

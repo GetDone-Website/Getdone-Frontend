@@ -2,6 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import ProgressStepper from "../components/onboarding/ProgressStepper.jsx";
 import { usePageMeta } from "../hooks/usePageMeta.js";
+import { importOnboardingCourses } from "../services/courseService.js";
 import {
   MIN_ENTRY_YEAR,
   computeActiveSemester,
@@ -12,13 +13,6 @@ import { ROUTES } from "../utils/constants.js";
 
 const HERO_IMG =
   "https://lh3.googleusercontent.com/aida-public/AB6AXuDPpjHyEcyLoN3rT4CYq9cf4E-yW2HcA-59HWanJa57OkXt7CxFLzAXtiFe5U4T2g0XaGFGHAL1YsyDmYs8bta2bn-ypnxr5EUYoMpikavTPyHy8WOvADA7wszOr8hzHJ1UPtbZdP9OnJT5D5mBJyAvsVCYZz0UfbSRhI6gnADS6fj7Cm4f5HcM7fkpDZuBnrmZGoODn3qqI2ZGVlssSXBDWAN6TRbkm5ZiRTE8kTUe";
-
-// Kartu contoh dari templat HTML; pengguna dapat menghapusnya.
-const TEMPLATE_COURSES = [
-  { id: "t1", code: "CS304", name: "Pemrograman Web Lanjut", credits: 3, detail: "3 SKS • Dosen: Dr. Ir. Rian Ardianto, M.Kom", schedule: "Senin, 08:00 WIB" },
-  { id: "t2", code: "CS308", name: "Basis Data Terdistribusi", credits: 3, detail: "3 SKS • Dosen: Prof. Sinta Wardhani", schedule: "Selasa, 10:45 WIB" },
-  { id: "t3", code: "SE202", name: "Rekayasa Perangkat Lunak", credits: 3, detail: "3 SKS • Dosen: Fajar Santoso, S.T., M.T.", schedule: "Rabu, 13:30 WIB" },
-];
 
 const INPUT_CLS = "w-full px-4 py-3 font-body-md text-body-md";
 const SECTION_TITLE = "font-headline-sm text-headline-sm text-on-surface";
@@ -55,8 +49,8 @@ export default function OnboardingPage() {
   // Langkah 3
   const [arrears, setArrears] = useState([]);
   const [noArrears, setNoArrears] = useState(false);
-  // Langkah 4
-  const [courses, setCourses] = useState(TEMPLATE_COURSES);
+  // Langkah 4 (mulai kosong agar tidak memaksa mata kuliah templat ke akun baru)
+  const [courses, setCourses] = useState([]);
   const [composer, setComposer] = useState({ name: "", code: "", credits: "3" });
   const [composerError, setComposerError] = useState("");
   const [prefs, setPrefs] = useState({ deadlineReminder: true, calendarSync: true });
@@ -154,6 +148,7 @@ export default function OnboardingPage() {
       arrears: savedArrears,
       courses: savedCourses,
       skippedCurrentCourses: skipCurrentCourses,
+      coursesSynced: true,
       preferences: { ...prefs },
       savedAt: new Date().toISOString(),
     });
@@ -161,6 +156,7 @@ export default function OnboardingPage() {
       fail(4, "Penyimpanan lokal gagal. Periksa pengaturan penyimpanan browser, lalu coba lagi.");
       return;
     }
+    importOnboardingCourses({ courses: savedCourses, arrears: savedArrears, activeSemester });
     navigate(ROUTES.dashboard);
   };
 
@@ -436,29 +432,35 @@ export default function OnboardingPage() {
                       {composerError && <p id="gd-course-composer-error" className="gd-step-error">{composerError}</p>}
                     </div>
                     <div className="flex flex-col gap-3" id="course-list">
-                      {courses.map((course) => (
-                        <div key={course.id} className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 p-4 rounded-xl bg-surface-container-low transition-all">
-                          <div className="flex items-center gap-3">
-                            <div className="w-12 h-12 rounded-xl bg-surface-clean flex flex-col items-center justify-center shadow-xs shrink-0">
-                              <span className="font-label-sm text-label-sm text-text-muted uppercase">Kode</span>
-                              <span className="font-label-lg text-label-lg text-primary-container">{course.code || "MK"}</span>
-                            </div>
-                            <div>
-                              <h3 className="font-headline-sm text-headline-sm text-on-surface">{course.name}</h3>
-                              <span className="font-body-sm text-body-sm text-text-muted">{course.detail}</span>
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-4 w-full lg:w-auto justify-between lg:justify-end">
-                            <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-clean text-on-surface shadow-xs">
-                              <span className="material-symbols-outlined text-body-md text-primary-container">schedule</span>
-                              <span className="font-label-md text-label-md">{course.schedule}</span>
-                            </div>
-                            <button type="button" aria-label="Hapus mata kuliah" onClick={() => setCourses((list) => list.filter((c) => c.id !== course.id))} className="w-8 h-8 rounded-lg flex items-center justify-center text-text-muted hover:text-error hover:bg-error-container/30 transition-colors">
-                              <span className="material-symbols-outlined text-body-md">close</span>
-                            </button>
-                          </div>
+                      {courses.length === 0 ? (
+                        <div className="p-4 rounded-xl bg-surface-container-low font-body-sm text-body-sm text-text-muted text-center">
+                          Belum ada mata kuliah ditambahkan. Isi form di atas untuk menambahkan, atau langsung klik <strong>Lewati Mata Kuliah</strong>.
                         </div>
-                      ))}
+                      ) : (
+                        courses.map((course) => (
+                          <div key={course.id} className="flex flex-col lg:flex-row items-start lg:items-center justify-between gap-4 p-4 rounded-xl bg-surface-container-low transition-all">
+                            <div className="flex items-center gap-3">
+                              <div className="w-12 h-12 rounded-xl bg-surface-clean flex flex-col items-center justify-center shadow-xs shrink-0">
+                                <span className="font-label-sm text-label-sm text-text-muted uppercase">Kode</span>
+                                <span className="font-label-lg text-label-lg text-primary-container">{course.code || "MK"}</span>
+                              </div>
+                              <div>
+                                <h3 className="font-headline-sm text-headline-sm text-on-surface">{course.name}</h3>
+                                <span className="font-body-sm text-body-sm text-text-muted">{course.detail}</span>
+                              </div>
+                            </div>
+                            <div className="flex items-center gap-4 w-full lg:w-auto justify-between lg:justify-end">
+                              <div className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-surface-clean text-on-surface shadow-xs">
+                                <span className="material-symbols-outlined text-body-md text-primary-container">schedule</span>
+                                <span className="font-label-md text-label-md">{course.schedule}</span>
+                              </div>
+                              <button type="button" aria-label="Hapus mata kuliah" onClick={() => setCourses((list) => list.filter((c) => c.id !== course.id))} className="w-8 h-8 rounded-lg flex items-center justify-center text-text-muted hover:text-error hover:bg-error-container/30 transition-colors">
+                                <span className="material-symbols-outlined text-body-md">close</span>
+                              </button>
+                            </div>
+                          </div>
+                        ))
+                      )}
                     </div>
                     <button type="button" onClick={addCourse} className="w-full py-3 rounded-xl bg-surface-container text-on-surface-variant hover:bg-surface-container-high transition-colors font-label-lg text-label-lg flex items-center justify-center gap-2" id="add-course-btn">
                       <span className="material-symbols-outlined text-body-md">add_circle</span> Tambah Mata Kuliah

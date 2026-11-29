@@ -55,7 +55,7 @@ export function AuthProvider({ children }) {
   // Token ditolak server (kedaluwarsa): keluar dari sesi; ProtectedRoute akan mengarahkan ke /login.
   useEffect(() => {
     const onUnauthorized = () => {
-      authService.logout();
+      authService.logout({ skipFlush: true });
       setSession(null);
     };
     window.addEventListener("getdone:unauthorized", onUnauthorized);

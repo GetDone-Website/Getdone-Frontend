@@ -6,7 +6,7 @@ import { STORAGE_KEYS } from "../utils/constants.js";
  * Mode default: API Laravel aktif di http://127.0.0.1:4000/api.
  * Hanya mode demo offline yang mengisi VITE_API_URL= (kosong).
  */
-export const API_URL = (import.meta.env.VITE_API_URL ?? "http://127.0.0.1:4000/api").trim().replace(/\/$/, "");
+export const API_URL = (import.meta.env?.VITE_API_URL ?? "http://127.0.0.1:4000/api").trim().replace(/\/$/, "");
 export const API_ENABLED = Boolean(API_URL);
 
 export const getToken = () => {

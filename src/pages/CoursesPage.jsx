@@ -6,6 +6,7 @@ import CourseDetailModal from "../components/courses/CourseDetailModal.jsx";
 import { useCourses } from "../hooks/useCourses.js";
 import { usePageMeta } from "../hooks/usePageMeta.js";
 import { DAYS, nextOccurrence, withTaskMetrics } from "../services/courseService.js";
+import { resolveOnboardingPeriod } from "../services/onboardingService.js";
 import { loadPreferences } from "../services/preferencesService.js";
 import { loadTasks } from "../services/taskService.js";
 import { getOnboarding } from "../services/academicData.js";
@@ -90,7 +91,8 @@ export default function CoursesPage() {
   const usedPct = Math.min(100, Math.round((totalSks / maxSks) * 100));
 
   const plan = getOnboarding();
-  const termLabel = plan.semesterTerm === "genap" ? "Genap" : "Ganjil";
+  const period = resolveOnboardingPeriod(plan);
+  const termLabel = period.termLabel || "Ganjil";
   const todayName = DAYS[new Date().getDay()];
   const todayClasses = current
     .filter((c) => c.day === todayName)
@@ -124,7 +126,7 @@ export default function CoursesPage() {
             <div className="flex flex-col gap-space-xs">
               <div className="flex items-center gap-space-sm text-text-muted font-label-md text-label-md">
                 <span className="inline-block w-2 h-2 rounded-full bg-primary-container"></span>
-                <span>{plan.activeSemester ? `Semester ${plan.activeSemester} • ${termLabel} ${plan.academicStartYear}/${Number(plan.academicStartYear) + 1}` : "Semester belum diatur"}</span>
+                <span>{period.label || "Semester belum diatur"}</span>
               </div>
               <h1 className="font-headline-lg text-headline-lg text-on-surface tracking-tight font-bold">Mata Kuliah Semester {termLabel}</h1>
               <div className="flex flex-wrap items-center gap-x-space-md gap-y-1.5 text-text-muted font-body-sm text-body-sm">

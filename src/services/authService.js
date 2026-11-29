@@ -1,6 +1,6 @@
 import { DEFAULT_USER_NAME, STORAGE_KEYS } from "../utils/constants.js";
 import api, { API_ENABLED, getToken, setToken, unwrap } from "./api.js";
-import { hydrateFromServer, resetHydration } from "./remoteSync.js";
+import { flushSync, hydrateFromServer, resetHydration } from "./remoteSync.js";
 import { readJSON, removeKey, writeJSON } from "./storage.js";
 
 /**
@@ -45,7 +45,7 @@ export function login({ email }) {
   return persistSession({ fullName, email: (email || "").trim() });
 }
 
-export function logout() {
+export function logout({ skipFlush = false } = {}) {
   removeKey(STORAGE_KEYS.auth);
   if (API_ENABLED) {
     // Jangan tampilkan data akun sebelumnya saat logout / ganti akun.
@@ -53,11 +53,21 @@ export function logout() {
   }
   if (API_ENABLED) {
     const token = getToken();
-    // Cabut token di server (Laravel Sanctum). Header diberikan eksplisit karena token lokal dihapus tepat di bawah,
-    // sebelum interceptor axios sempat membacanya. Gagal pun tidak masalah: sesi lokal tetap berakhir.
-    if (token) api.post("/auth/logout", null, { headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
-    setToken(null);
-    resetHydration();
+    if (!token || skipFlush) {
+      setToken(null);
+      resetHydration();
+      return;
+    }
+    // Tunggu antrean sync (mis. hapus mata kuliah) selesai sebentar sebelum mencabut token agar perubahan tersimpan ke server.
+    Promise.race([flushSync(), new Promise((resolve) => setTimeout(resolve, 2500))])
+      .catch(() => {})
+      .finally(() => {
+        api.post("/auth/logout", null, { headers: { Authorization: `Bearer ${token}` } }).catch(() => {});
+        if (getToken() === token) {
+          setToken(null);
+          resetHydration();
+        }
+      });
   }
 }
 

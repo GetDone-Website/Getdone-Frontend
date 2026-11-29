@@ -5,6 +5,7 @@ import { API_ENABLED } from "../services/api.js";
 import { hydrateFromServer } from "../services/remoteSync.js";
 import ThemeToggle from "../components/common/ThemeToggle.jsx";
 import { usePageMeta } from "../hooks/usePageMeta.js";
+import { resolveOnboardingPeriod } from "../services/onboardingService.js";
 import { readFlag, readJSON, writeFlag } from "../services/storage.js";
 import { formatLongDate, shortName } from "../utils/formatDate.js";
 import { DEFAULT_USER_NAME, STORAGE_KEYS } from "../utils/constants.js";
@@ -84,9 +85,7 @@ export default function DashboardLayout() {
   const displayName = onProfile ? fullName : shortName(fullName);
   const today = formatLongDate();
   const onboarding = readJSON(STORAGE_KEYS.onboarding, {});
-  const academicPeriod = onboarding?.academicStartYear
-    ? `Semester ${onboarding.activeSemester || "?"} • ${onboarding.semesterTerm === "genap" ? "Genap" : "Ganjil"} ${onboarding.academicStartYear}/${onboarding.academicStartYear + 1}`
-    : "Belum mengatur semester";
+  const academicPeriod = resolveOnboardingPeriod(onboarding).label || "Belum mengatur semester";
 
   return (
     <>

@@ -2,6 +2,7 @@ import { STORAGE_KEYS } from "../utils/constants.js";
 import { DEFAULT_USER_NAME } from "../utils/constants.js";
 import api, { API_ENABLED, unwrap } from "./api.js";
 import { courseLabel, getCourses, getOnboarding, getTasks } from "./academicData.js";
+import { resolveOnboardingPeriod } from "./onboardingService.js";
 import { readJSON } from "./storage.js";
 
 /**
@@ -22,10 +23,11 @@ export function loadProfile() {
   const sum = (list, pick) => list.reduce((total, item) => total + pick(item), 0);
 
   const fullName = user.fullName || auth.fullName || DEFAULT_USER_NAME;
-  const termName = plan.semesterTerm === "genap" ? "Genap" : "Ganjil";
-  const academicStartYear = Number(plan.academicStartYear) || new Date().getFullYear();
-  const entryYear = Number(plan.entryYear) || 0;
-  const activeSemester = Math.max(0, Math.min(40, Number(plan.activeSemester) || 0));
+  const period = resolveOnboardingPeriod(plan);
+  const termName = period.termLabel || "Ganjil";
+  const academicStartYear = period.academicStartYear || new Date().getFullYear();
+  const entryYear = period.entryYear;
+  const activeSemester = Math.max(0, Math.min(40, period.activeSemester));
 
   const semesterPeriod = (number) => {
     if (number === activeSemester) return `${termName} ${academicStartYear}/${academicStartYear + 1}`;

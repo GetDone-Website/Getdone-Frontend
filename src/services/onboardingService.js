@@ -32,3 +32,44 @@ export function computeActiveSemester(entryYear, term, academicStartYear) {
   if (!Number.isInteger(year) || year < MIN_ENTRY_YEAR || year > academicStartYear) return null;
   return (academicStartYear - year) * 2 + (term === "genap" ? 2 : 1);
 }
+
+/**
+ * Melengkapi `semesterTerm` dan `academicStartYear` dari `entryYear` + `activeSemester`
+ * agar sesi aktif tetap terbaca meski data lama di server hanya menyimpan sebagian field.
+ */
+export function resolveOnboardingPeriod(plan = {}) {
+  const activeSemester = Number(plan?.activeSemester);
+  const entryYear = Number(plan?.entryYear);
+  const hasSemester = Number.isInteger(activeSemester) && activeSemester >= 1;
+  const hasEntryYear = Number.isInteger(entryYear) && entryYear >= MIN_ENTRY_YEAR;
+
+  const semesterTerm =
+    plan?.semesterTerm === "genap" || plan?.semesterTerm === "ganjil"
+      ? plan.semesterTerm
+      : hasSemester
+        ? (activeSemester % 2 === 0 ? "genap" : "ganjil")
+        : null;
+
+  const rawStartYear = Number(plan?.academicStartYear);
+  const academicStartYear =
+    Number.isInteger(rawStartYear) && rawStartYear >= MIN_ENTRY_YEAR
+      ? rawStartYear
+      : hasSemester && hasEntryYear
+        ? entryYear + Math.floor((activeSemester - 1) / 2)
+        : null;
+
+  const termLabel = semesterTerm === "genap" ? "Genap" : semesterTerm === "ganjil" ? "Ganjil" : null;
+  const label =
+    hasSemester && academicStartYear && termLabel
+      ? `Semester ${activeSemester} • ${termLabel} ${academicStartYear}/${academicStartYear + 1}`
+      : null;
+
+  return {
+    activeSemester: hasSemester ? activeSemester : 0,
+    entryYear: hasEntryYear ? entryYear : 0,
+    semesterTerm,
+    termLabel,
+    academicStartYear,
+    label,
+  };
+}

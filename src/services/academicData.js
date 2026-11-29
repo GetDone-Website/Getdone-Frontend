@@ -40,11 +40,12 @@ export function getOnboarding() {
   return data && typeof data === "object" ? data : {};
 }
 
-/** Daftar mata kuliah (tersimpan atau bawaan) + item dari onboarding yang belum ada. */
+/** Daftar mata kuliah (tersimpan atau bawaan) + item dari onboarding yang belum pernah disinkronkan. */
 export function getCourses() {
   const stored = readJSON(STORAGE_KEYS.courses, null);
   const list = Array.isArray(stored) ? stored.map((c) => ({ ...c })) : (API_ENABLED ? [] : DEFAULT_COURSES).map((c) => ({ ...c }));
   const plan = getOnboarding();
+  if (plan.coursesSynced !== false) return list;
   const addPlanItems = (items, status) =>
     (Array.isArray(items) ? items : []).forEach((item, index) => {
       const name = String(item?.name || "").trim();
