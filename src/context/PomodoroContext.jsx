@@ -4,6 +4,9 @@
  * serta Document Picture-in-Picture agar mini-player tetap terlihat di atas aplikasi lain.
  */
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { ROUTES, STORAGE_KEYS } from "../utils/constants.js";
+import { readJSON, writeJSON } from "../services/storage.js";
 import {
   clampNumber,
   loadFocusSettings,
@@ -14,6 +17,7 @@ import {
 } from "../services/focusService.js";
 import { loadPreferences } from "../services/preferencesService.js";
 import { playAlarm, sendPomodoroNotification, stopAlarm } from "../services/alarmSound.js";
+import { fetchYouTubeTrackMeta, loadYouTubeIframeAPI } from "../services/youtubePlayer.js";
 import { loadTasks } from "../services/taskService.js";
 
 // ─── Helpers ────────────────────────────────────────────────────────────────
@@ -66,7 +70,88 @@ export function usePomodoroContext() {
   return ctx;
 }
 
+function readInitialRuntime(settings) {
+  const saved = readJSON(STORAGE_KEYS.pomodoroRuntime, null);
+  const fallbackDur = durationFor("focus", settings);
+  if (!saved || typeof saved !== "object") {
+    return {
+      mode: "focus",
+      duration: fallbackDur,
+      remaining: fallbackDur,
+      running: false,
+      paused: false,
+      completed: 0,
+      selectedTaskId: "",
+      endTimeMs: null,
+      stateLabel: "Siap Belajar",
+    };
+  }
+  const mode = MODES.includes(saved.mode) ? saved.mode : "focus";
+  const duration = Number(saved.duration) > 0 ? Number(saved.duration) : durationFor(mode, settings);
+  const completed = clampNumber(saved.completed, 0, 0, settings.sessions);
+  const selectedTaskId = typeof saved.selectedTaskId === "string" ? saved.selectedTaskId : "";
+
+  if (saved.running && Number(saved.endTimeMs) > 0) {
+    const left = Math.max(0, Math.ceil((Number(saved.endTimeMs) - Date.now()) / 1000));
+    if (left > 0) {
+      return {
+        mode,
+        duration,
+        remaining: left,
+        running: true,
+        paused: false,
+        completed,
+        selectedTaskId,
+        endTimeMs: Number(saved.endTimeMs),
+        stateLabel: mode === "focus" ? "Sedang Fokus" : "Sedang Istirahat",
+      };
+    }
+    return {
+      mode,
+      duration,
+      remaining: duration,
+      running: false,
+      paused: false,
+      completed,
+      selectedTaskId,
+      endTimeMs: null,
+      stateLabel: mode === "focus" ? "Siap Belajar" : "Waktunya Istirahat",
+    };
+  }
+
+  if (saved.paused && Number(saved.remaining) > 0) {
+    return {
+      mode,
+      duration,
+      remaining: Math.min(duration, Math.max(1, Math.floor(Number(saved.remaining)))),
+      running: false,
+      paused: true,
+      completed,
+      selectedTaskId,
+      endTimeMs: null,
+      stateLabel: "Dijeda",
+    };
+  }
+
+  return {
+    mode,
+    duration,
+    remaining: duration,
+    running: false,
+    paused: false,
+    completed,
+    selectedTaskId,
+    endTimeMs: null,
+    stateLabel: mode === "focus" ? "Siap Belajar" : "Waktunya Istirahat",
+  };
+}
+
 export function PomodoroProvider({ children }) {
+  const navigate = useNavigate();
+  const { pathname } = useLocation();
+  const pathnameRef = useRef(pathname);
+  pathnameRef.current = pathname;
+
   // ── Settings ──
   const [settings, setSettings] = useState(loadFocusSettings);
   const [draft, setDraft] = useState(() => {
@@ -75,14 +160,18 @@ export function PomodoroProvider({ children }) {
   });
   const [settingsHidden, setSettingsHidden] = useState(loadSettingsHidden);
 
-  // ── Timer core ──
-  const [mode, setMode] = useState("focus");
-  const [remaining, setRemaining] = useState(() => loadFocusSettings().focusMinutes * 60);
-  const [duration, setDuration] = useState(() => loadFocusSettings().focusMinutes * 60);
-  const [running, setRunning] = useState(false);
-  const [paused, setPaused] = useState(false);
-  const [completed, setCompleted] = useState(0);
-  const [stateLabel, setStateLabel] = useState("Siap Belajar");
+  // ── Timer core (dipulihkan dari localStorage agar bertahan saat refresh) ──
+  const [initialRuntime] = useState(() => readInitialRuntime(loadFocusSettings()));
+  const [mode, setMode] = useState(initialRuntime.mode);
+  const [remaining, setRemaining] = useState(initialRuntime.remaining);
+  const [duration, setDuration] = useState(initialRuntime.duration);
+  const [running, setRunning] = useState(initialRuntime.running);
+  const [paused, setPaused] = useState(initialRuntime.paused);
+  const [completed, setCompleted] = useState(initialRuntime.completed);
+  const [stateLabel, setStateLabel] = useState(initialRuntime.stateLabel);
+  const endTimeRef = useRef(initialRuntime.endTimeMs);
+  const activeRef = useRef(initialRuntime.running || initialRuntime.paused);
+  activeRef.current = running || paused;
   const [message, setMessage] = useState({
     text: "Timer menggunakan pengaturan yang tersimpan di browser ini.",
     warn: false,
@@ -97,11 +186,11 @@ export function PomodoroProvider({ children }) {
   // ── Task ──
   const [tasks] = useState(loadTasks);
   const inProgress = tasks.filter((t) => t.status === "in_progress");
-  const [selectedTaskId, setSelectedTaskId] = useState("");
+  const [selectedTaskId, setSelectedTaskId] = useState(initialRuntime.selectedTaskId);
   const [taskTouched, setTaskTouched] = useState(false);
   const selectedTask = inProgress.find((t) => String(t.id) === selectedTaskId);
 
-  // ── YouTube Audio ──
+  // ── YouTube Audio (YT.Player API) ──
   const [ytUrl, setYtUrl] = useState("");
   const [ytTarget, setYtTarget] = useState(null); // { type: "video"|"playlist", id }
   const [ytSrc, setYtSrc] = useState("");
@@ -109,7 +198,15 @@ export function PomodoroProvider({ children }) {
     text: "Audio diputar setelah tombol ditekan, sesuai kebijakan autoplay browser.",
     warn: false,
   });
-  const ytIframeRef = useRef(null);
+  const [ytPlaying, setYtPlaying] = useState(false);
+  const [ytCurrentTime, setYtCurrentTime] = useState(0);
+  const [ytDuration, setYtDuration] = useState(0);
+  const [ytTrackInfo, setYtTrackInfo] = useState(null); // { videoId, title, author, thumbnail }
+  const [ytPlaylistIds, setYtPlaylistIds] = useState([]);
+  const [ytPlaylistIndex, setYtPlaylistIndex] = useState(0);
+  const [ytQueue, setYtQueue] = useState([]); // [{ index, videoId, title, author, thumbnail }]
+  const ytMountRef = useRef(null);
+  const ytPlayerRef = useRef(null);
 
   // ── Document Picture-in-Picture (Always-on-Top Mini Player) ──
   const isPipSupported = typeof window !== "undefined" && "documentPictureInPicture" in window;
@@ -130,8 +227,8 @@ export function PomodoroProvider({ children }) {
     }
     try {
       const win = await window.documentPictureInPicture.requestWindow({
-        width: 320,
-        height: 210,
+        width: 340,
+        height: 310,
       });
 
       // Salin stylesheet dari halaman utama agar tampilan konsisten
@@ -164,13 +261,17 @@ export function PomodoroProvider({ children }) {
 
       win.addEventListener("pagehide", () => {
         setPipWindow(null);
+        // Jika PiP ditutup saat timer masih aktif/dijeda, arahkan ke halaman timer tanpa menghentikan waktu
+        if (activeRef.current && pathnameRef.current !== ROUTES.analytics) {
+          navigate(ROUTES.analytics);
+        }
       });
 
       setPipWindow(win);
     } catch (err) {
       console.warn("Gagal membuka mode mengambang (Picture-in-Picture):", err);
     }
-  }, [isPipSupported, pipWindow]);
+  }, [isPipSupported, pipWindow, navigate]);
 
   // Sinkronkan tema (dark/light) & ukuran font secara real-time ke jendela PiP saat berubah
   useEffect(() => {
@@ -199,12 +300,32 @@ export function PomodoroProvider({ children }) {
     if (pipWindow && !pipWindow.closed) pipWindow.close();
   }, [pipWindow]);
 
-  // ── Countdown ──
+  // ── Countdown berbasis timestamp agar akurat meski tab di-background atau halaman di-refresh ──
   useEffect(() => {
     if (!running) return undefined;
-    const id = window.setInterval(() => setRemaining((r) => Math.max(0, r - 1)), 1000);
+    if (!endTimeRef.current) {
+      endTimeRef.current = Date.now() + remaining * 1000;
+    }
+    const id = window.setInterval(() => {
+      const left = Math.max(0, Math.ceil((endTimeRef.current - Date.now()) / 1000));
+      setRemaining(left);
+    }, 500);
     return () => window.clearInterval(id);
   }, [running]);
+
+  // Simpan state timer ke localStorage setiap kali berubah agar tidak mati saat halaman di-refresh
+  useEffect(() => {
+    writeJSON(STORAGE_KEYS.pomodoroRuntime, {
+      mode,
+      duration,
+      remaining,
+      running,
+      paused,
+      completed,
+      selectedTaskId,
+      endTimeMs: running ? endTimeRef.current : null,
+    });
+  }, [mode, duration, remaining, running, paused, completed, selectedTaskId]);
 
   // Sinkronkan pengaturan Pomodoro jika diubah dari halaman Profil
   useEffect(() => {
@@ -226,6 +347,7 @@ export function PomodoroProvider({ children }) {
   const switchMode = useCallback(
     (nextMode, s = settings) => {
       const next = durationFor(nextMode, s);
+      endTimeRef.current = null;
       setRunning(false);
       setPaused(false);
       setMode(nextMode);
@@ -240,6 +362,7 @@ export function PomodoroProvider({ children }) {
   const beginPhase = useCallback(
     (nextMode, s = settings) => {
       const next = durationFor(nextMode, s);
+      endTimeRef.current = Date.now() + next * 1000;
       setMode(nextMode);
       setDuration(next);
       setRemaining(next);
@@ -334,19 +457,23 @@ export function PomodoroProvider({ children }) {
     if (prefs.desktopNotification && "Notification" in window && Notification.permission === "default") {
       Notification.requestPermission().catch(() => {});
     }
+    const baseSec = remaining <= 0 ? duration : remaining;
     if (remaining <= 0) setRemaining(duration);
+    endTimeRef.current = Date.now() + baseSec * 1000;
     setRunning(true);
     setPaused(false);
     setStateLabel(mode === "focus" ? "Sedang Fokus" : "Sedang Istirahat");
   }, [running, mode, completed, settings, remaining, duration]);
 
   const pause = useCallback(() => {
+    endTimeRef.current = null;
     setRunning(false);
     setPaused(true);
     setStateLabel("Dijeda");
   }, []);
 
   const reset = useCallback(() => {
+    endTimeRef.current = null;
     setRunning(false);
     setPaused(false);
     setRemaining(duration);
@@ -354,13 +481,15 @@ export function PomodoroProvider({ children }) {
   }, [duration, mode]);
 
   const stopAll = useCallback(() => {
+    endTimeRef.current = null;
     setRunning(false);
     setPaused(false);
+    setRemaining(duration);
     setYtSrc("");
     setYtTarget(null);
     setStateLabel("Siap Belajar");
     closePip();
-  }, [closePip]);
+  }, [closePip, duration]);
 
   // ── Settings ──
   const applySettings = useCallback(() => {
@@ -415,15 +544,216 @@ export function PomodoroProvider({ children }) {
     [],
   );
 
-  // ── YouTube + Playlist Skip via IFrame postMessage API ──
-  const sendYouTubeCommand = useCallback((func) => {
-    const win = ytIframeRef.current?.contentWindow;
-    if (!win) return;
-    win.postMessage(JSON.stringify({ event: "command", func, args: "" }), "*");
+  // ── YouTube IFrame Player API lifecycle ──
+  const syncPlayerSnapshot = useCallback((player) => {
+    if (!player) return;
+    try {
+      const dur = Number(player.getDuration?.()) || 0;
+      const cur = Number(player.getCurrentTime?.()) || 0;
+      if (dur > 0) setYtDuration(dur);
+      setYtCurrentTime(cur);
+
+      const vData = player.getVideoData?.();
+      if (vData?.video_id) {
+        setYtTrackInfo({
+          videoId: vData.video_id,
+          title: vData.title || `Lagu (${vData.video_id})`,
+          author: vData.author || "YouTube",
+          thumbnail: `https://i.ytimg.com/vi/${vData.video_id}/mqdefault.jpg`,
+        });
+      }
+      const list = player.getPlaylist?.();
+      if (Array.isArray(list) && list.length > 0) {
+        setYtPlaylistIds(list);
+        const idx = Number(player.getPlaylistIndex?.());
+        if (Number.isFinite(idx) && idx >= 0) setYtPlaylistIndex(idx);
+      }
+    } catch {
+      /* abaikan jika player belum siap */
+    }
   }, []);
 
-  const skipNextTrack = useCallback(() => sendYouTubeCommand("nextVideo"), [sendYouTubeCommand]);
-  const skipPrevTrack = useCallback(() => sendYouTubeCommand("previousVideo"), [sendYouTubeCommand]);
+  useEffect(() => {
+    if (!ytTarget || !ytMountRef.current) return undefined;
+    let cancelled = false;
+
+    const mountEl = ytMountRef.current;
+    mountEl.innerHTML = "";
+    const hostDiv = document.createElement("div");
+    mountEl.appendChild(hostDiv);
+
+    loadYouTubeIframeAPI().then((YT) => {
+      if (cancelled || !hostDiv.isConnected) return;
+      if (ytPlayerRef.current) {
+        try {
+          ytPlayerRef.current.destroy();
+        } catch {
+          /* abaikan */
+        }
+        ytPlayerRef.current = null;
+      }
+
+      const config =
+        ytTarget.type === "playlist"
+          ? {
+              height: "200",
+              width: "200",
+              playerVars: {
+                listType: "playlist",
+                list: ytTarget.id,
+                autoplay: 1,
+                controls: 0,
+                playsinline: 1,
+                enablejsapi: 1,
+              },
+            }
+          : {
+              height: "200",
+              width: "200",
+              videoId: ytTarget.id,
+              playerVars: {
+                autoplay: 1,
+                controls: 0,
+                loop: 1,
+                playlist: ytTarget.id,
+                playsinline: 1,
+                enablejsapi: 1,
+              },
+            };
+
+      ytPlayerRef.current = new YT.Player(hostDiv, {
+        ...config,
+        events: {
+          onReady: (e) => {
+            if (cancelled) return;
+            e.target.playVideo?.();
+            syncPlayerSnapshot(e.target);
+          },
+          onStateChange: (e) => {
+            if (cancelled) return;
+            const st = e.data;
+            if (st === YT.PlayerState.PLAYING) {
+              setYtPlaying(true);
+              syncPlayerSnapshot(e.target);
+            } else if (st === YT.PlayerState.PAUSED || st === YT.PlayerState.ENDED) {
+              setYtPlaying(false);
+              syncPlayerSnapshot(e.target);
+            }
+          },
+        },
+      });
+    });
+
+    return () => {
+      cancelled = true;
+      if (ytPlayerRef.current) {
+        try {
+          ytPlayerRef.current.destroy();
+        } catch {
+          /* abaikan */
+        }
+        ytPlayerRef.current = null;
+      }
+      setYtPlaying(false);
+    };
+  }, [ytTarget, syncPlayerSnapshot]);
+
+  // Update progress bar waktu lagu tiap 500ms saat diputar
+  useEffect(() => {
+    if (!ytPlaying) return undefined;
+    const id = window.setInterval(() => {
+      const p = ytPlayerRef.current;
+      if (!p) return;
+      try {
+        const cur = Number(p.getCurrentTime?.()) || 0;
+        const dur = Number(p.getDuration?.()) || 0;
+        setYtCurrentTime(cur);
+        if (dur > 0) setYtDuration(dur);
+      } catch {
+        /* abaikan */
+      }
+    }, 500);
+    return () => window.clearInterval(id);
+  }, [ytPlaying]);
+
+  // Ambil judul & thumbnail lagu untuk daftar Queue playlist via oEmbed
+  useEffect(() => {
+    if (!ytPlaylistIds.length) {
+      setYtQueue([]);
+      return undefined;
+    }
+    let cancelled = false;
+    const startIdx = Math.max(0, ytPlaylistIndex - 2);
+    const endIdx = Math.min(ytPlaylistIds.length, startIdx + 25);
+    const slice = ytPlaylistIds.slice(startIdx, endIdx).map((videoId, i) => ({
+      index: startIdx + i,
+      videoId,
+    }));
+
+    // Tampilkan placeholder dulu agar responsif
+    setYtQueue(
+      slice.map((item) => ({
+        index: item.index,
+        videoId: item.videoId,
+        title: `Lagu #${item.index + 1}`,
+        author: "Memuat...",
+        thumbnail: `https://i.ytimg.com/vi/${item.videoId}/mqdefault.jpg`,
+      })),
+    );
+
+    Promise.all(
+      slice.map(async (item) => {
+        const meta = await fetchYouTubeTrackMeta(item.videoId);
+        return { index: item.index, ...meta };
+      }),
+    ).then((resolved) => {
+      if (!cancelled) setYtQueue(resolved);
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [ytPlaylistIds, ytPlaylistIndex]);
+
+  const toggleYtPlay = useCallback(() => {
+    const p = ytPlayerRef.current;
+    if (!p) return;
+    try {
+      if (ytPlaying) {
+        p.pauseVideo?.();
+        setYtPlaying(false);
+      } else {
+        p.playVideo?.();
+        setYtPlaying(true);
+      }
+    } catch {
+      /* abaikan */
+    }
+  }, [ytPlaying]);
+
+  const seekYt = useCallback((seconds) => {
+    const p = ytPlayerRef.current;
+    const targetSec = Math.max(0, Number(seconds) || 0);
+    setYtCurrentTime(targetSec);
+    if (!p) return;
+    try {
+      p.seekTo?.(targetSec, true);
+    } catch {
+      /* abaikan */
+    }
+  }, []);
+
+  const skipNextTrack = useCallback(() => {
+    ytPlayerRef.current?.nextVideo?.();
+  }, []);
+
+  const skipPrevTrack = useCallback(() => {
+    ytPlayerRef.current?.previousVideo?.();
+  }, []);
+
+  const playTrackAt = useCallback((index) => {
+    ytPlayerRef.current?.playVideoAt?.(index);
+  }, []);
 
   const submitYouTube = useCallback(
     (e) => {
@@ -436,13 +766,19 @@ export function PomodoroProvider({ children }) {
         });
         return;
       }
-      setYtTarget(target);
+      setYtCurrentTime(0);
+      setYtDuration(0);
+      setYtTrackInfo(null);
+      setYtPlaylistIds([]);
+      setYtPlaylistIndex(0);
+      setYtQueue([]);
+      setYtTarget({ ...target });
       setYtSrc(ytEmbedSrc(target));
       setYtMessage({
         text:
           target.type === "playlist"
-            ? "Playlist YouTube dimuat. Gunakan tombol Lewati/Sebelumnya untuk berpindah lagu."
-            : "Permintaan pemutaran dikirim. Jika audio belum terdengar, periksa izin autoplay atau buka video melalui YouTube.",
+            ? "Playlist YouTube dimuat. Gunakan kontrol pemutar, durasi, dan daftar Queue."
+            : "Permintaan pemutaran dikirim. Gunakan kontrol jeda dan durasi di bawah.",
         warn: false,
       });
     },
@@ -452,6 +788,13 @@ export function PomodoroProvider({ children }) {
   const stopYouTube = useCallback(() => {
     setYtSrc("");
     setYtTarget(null);
+    setYtPlaying(false);
+    setYtCurrentTime(0);
+    setYtDuration(0);
+    setYtTrackInfo(null);
+    setYtPlaylistIds([]);
+    setYtPlaylistIndex(0);
+    setYtQueue([]);
     setYtMessage({ text: "Audio dihentikan.", warn: false });
   }, []);
 
@@ -483,7 +826,14 @@ export function PomodoroProvider({ children }) {
     ytTarget,
     ytSrc,
     ytMessage,
-    ytIframeRef,
+    ytPlaying,
+    ytCurrentTime,
+    ytDuration,
+    ytTrackInfo,
+    ytPlaylistIds,
+    ytPlaylistIndex,
+    ytQueue,
+    ytMountRef,
     isActive,
     isPlaylist,
     currentCycle,
@@ -508,8 +858,11 @@ export function PomodoroProvider({ children }) {
     toggleSettings,
     submitYouTube,
     stopYouTube,
+    toggleYtPlay,
+    seekYt,
     skipNextTrack,
     skipPrevTrack,
+    playTrackAt,
     openPip,
     closePip,
     MODES,

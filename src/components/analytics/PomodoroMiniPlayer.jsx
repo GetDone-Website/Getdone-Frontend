@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation } from "react-router-dom";
 import { usePomodoroContext } from "../../context/PomodoroContext.jsx";
+import AudioPlayerBar from "./AudioPlayerBar.jsx";
 
 const pad = (n) => String(n).padStart(2, "0");
 const MINI_STROKE = 113.1; // 2 * PI * 18
@@ -14,15 +15,11 @@ function MiniPlayerBody({
   stateLabel,
   selectedTask,
   ytSrc,
-  isPlaylist,
   alarmToast,
   dismissAlarmToast,
   start,
   pause,
   reset,
-  stopYouTube,
-  skipPrevTrack,
-  skipNextTrack,
 }) {
   const fraction = duration > 0 ? (duration - remaining) / duration : 0;
   const dashOffset = MINI_STROKE - Math.min(1, Math.max(0, fraction)) * MINI_STROKE;
@@ -119,46 +116,7 @@ function MiniPlayerBody({
         </div>
       </div>
 
-      {ytSrc && (
-        <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-surface-container-low text-xs">
-          <div className="flex items-center gap-1.5 min-w-0 text-on-surface">
-            <span className="material-symbols-outlined text-[16px] text-primary">music_note</span>
-            <span className="truncate font-medium">
-              {isPlaylist ? "Playlist YouTube" : "Lo-fi YouTube"}
-            </span>
-          </div>
-          <div className="flex items-center gap-1 flex-shrink-0">
-            {isPlaylist && (
-              <>
-                <button
-                  type="button"
-                  onClick={skipPrevTrack}
-                  title="Lagu sebelumnya"
-                  className="p-1 rounded-lg hover:bg-surface-container-high text-on-surface transition-colors flex items-center"
-                >
-                  <span className="material-symbols-outlined text-[16px]">skip_previous</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={skipNextTrack}
-                  title="Lewati ke lagu berikutnya"
-                  className="p-1 rounded-lg hover:bg-surface-container-high text-on-surface transition-colors flex items-center"
-                >
-                  <span className="material-symbols-outlined text-[16px]">skip_next</span>
-                </button>
-              </>
-            )}
-            <button
-              type="button"
-              onClick={stopYouTube}
-              title="Hentikan musik"
-              className="p-1 rounded-lg hover:bg-surface-container-high text-state-urgent transition-colors flex items-center"
-            >
-              <span className="material-symbols-outlined text-[16px]">stop</span>
-            </button>
-          </div>
-        </div>
-      )}
+      {ytSrc && <AudioPlayerBar compact />}
     </div>
   );
 }
@@ -178,9 +136,8 @@ export default function PomodoroMiniPlayer() {
     stateLabel,
     selectedTask,
     ytSrc,
-    ytIframeRef,
+    ytMountRef,
     isActive,
-    isPlaylist,
     isPipSupported,
     pipWindow,
     alarmToast,
@@ -189,9 +146,6 @@ export default function PomodoroMiniPlayer() {
     pause,
     reset,
     stopAll,
-    stopYouTube,
-    skipPrevTrack,
-    skipNextTrack,
     openPip,
     closePip,
   } = usePomodoroContext();
@@ -258,31 +212,19 @@ export default function PomodoroMiniPlayer() {
     stateLabel,
     selectedTask,
     ytSrc,
-    isPlaylist,
     alarmToast,
     dismissAlarmToast,
     start,
     pause,
     reset,
-    stopYouTube,
-    skipPrevTrack,
-    skipNextTrack,
   };
 
   return (
     <>
-      {/* Hidden YouTube audio iframe — tetap ter-mount di seluruh halaman dashboard */}
-      {ytSrc && (
-        <div className="gd-youtube-player" aria-hidden="true">
-          <iframe
-            ref={ytIframeRef}
-            title="Audio latar YouTube"
-            src={ytSrc}
-            allow="autoplay; encrypted-media; picture-in-picture"
-            referrerPolicy="strict-origin-when-cross-origin"
-          />
-        </div>
-      )}
+      {/* Hidden YouTube YT.Player container — tetap ter-mount di seluruh halaman */}
+      <div className="gd-youtube-player" aria-hidden="true">
+        <div ref={ytMountRef} />
+      </div>
 
       {/* Draggable In-Page Mini-Player */}
       {showInPage && (

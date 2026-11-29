@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { courseLabel } from "../../services/academicData.js";
 import { usePomodoroContext } from "../../context/PomodoroContext.jsx";
+import AudioPlayerBar from "./AudioPlayerBar.jsx";
 
 const FULL_STROKE = 640.88;
 const pad = (n) => String(n).padStart(2, "0");
@@ -26,7 +27,6 @@ export default function PomodoroTimer({ initialTaskId = "" }) {
     ytUrl,
     ytSrc,
     ytMessage,
-    isPlaylist,
     currentCycle,
     isPipSupported,
     pipWindow,
@@ -47,8 +47,6 @@ export default function PomodoroTimer({ initialTaskId = "" }) {
     toggleSettings,
     submitYouTube,
     stopYouTube,
-    skipNextTrack,
-    skipPrevTrack,
     openPip,
     closePip,
   } = usePomodoroContext();
@@ -389,33 +387,7 @@ export default function PomodoroTimer({ initialTaskId = "" }) {
                 <p id="gd-youtube-message" className={ytMessage.warn ? "is-warning" : undefined} role="status">
                   {ytMessage.text}
                 </p>
-                {ytSrc && (
-                  <div className="flex items-center justify-between gap-2 mt-1.5 px-3 py-2 rounded-xl bg-surface-container-low">
-                    <span className="text-xs text-primary font-medium">
-                      {isPlaylist ? "Playlist YouTube sedang diputar" : "Audio YouTube sedang diputar"}
-                    </span>
-                    {isPlaylist && (
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          onClick={skipPrevTrack}
-                          title="Lagu sebelumnya"
-                          className="p-1.5 rounded-lg bg-surface-clean hover:bg-surface-container-high text-on-surface transition-colors flex items-center"
-                        >
-                          <span className="material-symbols-outlined text-[18px]">skip_previous</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={skipNextTrack}
-                          title="Lewati ke lagu berikutnya"
-                          className="p-1.5 rounded-lg bg-surface-clean hover:bg-surface-container-high text-on-surface transition-colors flex items-center"
-                        >
-                          <span className="material-symbols-outlined text-[18px]">skip_next</span>
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
+                {ytSrc && <AudioPlayerBar />}
               </form>
             </section>
           </div>
