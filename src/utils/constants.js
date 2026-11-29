@@ -24,6 +24,8 @@ export const STORAGE_KEYS = {
   theme: "getdoneTheme",
   token: "getdoneToken",
   focusSessions: "getdoneFocusSessions",
+  alertsDismissed: "getdoneAlertsDismissed",
+  alertsNotified: "getdoneAlertsNotified",
 };
 
 export const DEFAULT_USER_NAME = "Mahasiswa GetDone";

@@ -1,0 +1,97 @@
+import { useCallback, useEffect, useState } from "react";
+import { callbackMessage } from "../../services/googleEvents.js";
+import { disconnectGoogle, getGoogleAuthUrl, getGoogleStatus, googleAvailable, syncGoogle } from "../../services/googleService.js";
+
+const BTN = "px-4 py-2 rounded-xl font-label-md text-label-md transition-colors disabled:opacity-60";
+
+/** Panel koneksi Google Calendar di Profil. Google BUKAN metode login: hanya untuk sinkronisasi kalender. */
+export default function GoogleConnectionPanel() {
+  const [status, setStatus] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [removeEvents, setRemoveEvents] = useState(false);
+
+  const load = useCallback(async () => {
+    try { setStatus(await getGoogleStatus()); } catch (e) { setMsg({ ok: false, text: e.message }); }
+  }, []);
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("google")) {
+      setMsg(callbackMessage(params.get("google"), params.get("reason")));
+      window.history.replaceState({}, "", window.location.pathname); // bersihkan parameter agar tidak muncul lagi saat refresh
+    }
+    if (googleAvailable()) load();
+  }, [load]);
+
+  if (!googleAvailable()) return null;
+
+  const connect = async () => {
+    setBusy(true);
+    try { window.location.assign(await getGoogleAuthUrl()); }
+    catch (e) { setMsg({ ok: false, text: e.message }); setBusy(false); }
+  };
+  const syncNow = async () => {
+    setBusy(true);
+    try { await syncGoogle(); setMsg({ ok: true, text: "Sinkronisasi selesai." }); } catch (e) { setMsg({ ok: false, text: e.message }); }
+    await load(); setBusy(false);
+  };
+  const disconnect = async () => {
+    setBusy(true);
+    try { await disconnectGoogle(removeEvents); setConfirming(false); setMsg({ ok: true, text: "Koneksi Google diputus." }); }
+    catch (e) { setMsg({ ok: false, text: e.message }); }
+    await load(); setBusy(false);
+  };
+
+  const connected = status?.connected;
+  const lastSync = status?.last_synced_at ? new Date(status.last_synced_at).toLocaleString("id-ID", { dateStyle: "medium", timeStyle: "short" }) : "belum pernah";
+
+  return (
+    <section className="gd-card p-6 rounded-2xl border border-border-subtle bg-surface-container-lowest" aria-labelledby="google-heading">
+      <h3 id="google-heading" className="font-headline-sm text-headline-sm text-on-surface flex items-center gap-2">
+        <span className="material-symbols-outlined">event_repeat</span> Google Calendar
+      </h3>
+      <p className="text-body-md text-text-muted mt-1">Tugas GetDone otomatis muncul di kalender khusus "GetDone" di Google Calendar Anda, dan sebaliknya. Google hanya dipakai untuk sinkronisasi, bukan untuk login.</p>
+
+      {msg && <p role="status" className={`mt-3 text-body-md ${msg.ok ? "text-primary" : "text-error"}`}>{msg.text}</p>}
+
+      {status && !status.configured && <p className="mt-3 text-body-md text-text-muted">Integrasi Google belum dikonfigurasi di server (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET).</p>}
+
+      {status?.configured && !connected && (
+        <button type="button" className={`${BTN} mt-4 bg-primary-container text-on-primary`} disabled={busy} onClick={connect}>Hubungkan Google</button>
+      )}
+
+      {connected && (
+        <div className="mt-4 space-y-3">
+          <p className="text-body-md text-on-surface">Terhubung sebagai <strong>{status.email || "akun Google"}</strong></p>
+          {status.needs_reauth ? (
+            <>
+              <p role="alert" className="text-body-md text-error">Koneksi Google berakhir (mis. akses dicabut atau masa uji 7 hari habis). {status.last_error || ""}</p>
+              <button type="button" className={`${BTN} bg-primary-container text-on-primary`} disabled={busy} onClick={connect}>Hubungkan ulang</button>
+            </>
+          ) : (
+            <>
+              <p className="text-body-sm text-text-muted">Sinkron terakhir: {lastSync}{status.last_error ? ` · ${status.last_error}` : ""}</p>
+              {!status.can_import && <p className="text-body-sm text-text-muted">Izin membaca acara belum diberikan; fitur impor tidak tersedia. Hubungkan ulang dan centang semua izin.</p>}
+              <button type="button" className={`${BTN} border border-border-subtle text-on-surface hover:bg-surface-container-high`} disabled={busy} onClick={syncNow}>Sinkronkan sekarang</button>
+            </>
+          )}
+          {!confirming ? (
+            <button type="button" className={`${BTN} ml-2 text-error hover:bg-surface-container-high`} disabled={busy} onClick={() => setConfirming(true)}>Putuskan</button>
+          ) : (
+            <div className="rounded-xl border border-border-subtle p-3 space-y-2">
+              <label className="flex items-center gap-2 text-body-md text-on-surface">
+                <input type="checkbox" checked={removeEvents} onChange={(e) => setRemoveEvents(e.target.checked)} />
+                Hapus juga kalender "GetDone" dari Google
+              </label>
+              <p className="text-body-sm text-text-muted">Tugas di GetDone tidak ikut terhapus.</p>
+              <button type="button" className={`${BTN} bg-error text-on-error`} disabled={busy} onClick={disconnect}>Ya, putuskan</button>
+              <button type="button" className={`${BTN} ml-2`} onClick={() => setConfirming(false)}>Batal</button>
+            </div>
+          )}
+        </div>
+      )}
+    </section>
+  );
+}

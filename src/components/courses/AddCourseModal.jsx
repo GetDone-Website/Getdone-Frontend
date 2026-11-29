@@ -58,7 +58,7 @@ export default function AddCourseModal({ onClose, onSubmit, initial }) {
           <div className="grid grid-cols-2 gap-space-md">
             <div className="flex flex-col gap-1">
               <label className={LABEL} htmlFor="c-code">Kode Mata Kuliah</label>
-              <input className={FIELD} id="c-code" maxLength={10} placeholder="CS405" type="text" value={form.code} onChange={set("code")} />
+              <input className={FIELD} id="c-code" maxLength={12} placeholder="CS405" type="text" value={form.code} onChange={set("code")} />
             </div>
             <div className="flex flex-col gap-1">
               <label className={LABEL} htmlFor="c-sks">Beban SKS</label>

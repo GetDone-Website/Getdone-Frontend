@@ -51,7 +51,7 @@ export function validateCourseForm(form, others = [], original = null) {
   const changed = (field) => !o || f[field] !== o[field];
   const tm = f.time.match(TIME_RE);
   if (changed("name") && f.name.length < 3) return "Nama mata kuliah minimal 3 karakter.";
-  if (changed("code") && f.code && !/^[A-Z0-9-]{2,10}$/.test(f.code)) return "Kode hanya huruf/angka (2-10 karakter), contoh: CS405.";
+  if (changed("code") && f.code && !/^[A-Z0-9-]{2,12}$/.test(f.code)) return "Kode hanya huruf/angka (2-12 karakter), contoh: CS405.";
   if (changed("lecturer") && f.lecturer.length < 3) return "Nama dosen pengampu wajib diisi.";
   if (changed("day") && !DAYS.slice(1, 7).includes(f.day)) return "Hari atau SKS tidak valid.";
   if (changed("sks") && ![1, 2, 3, 4, 5, 6].includes(f.sks)) return "Hari atau SKS tidak valid.";
