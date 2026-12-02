@@ -7,6 +7,7 @@ import { courseLabel } from "../services/academicData.js";
 import { loadCourses } from "../services/courseService.js";
 import { loadPreferences } from "../services/preferencesService.js";
 import { loadTasks, saveTasks, formatDeadline } from "../services/taskService.js";
+import { updateTaskStatus } from "../services/taskStatus.js";
 
 const badgeBase = "px-2 py-0.5 rounded-md font-label-sm text-label-sm font-semibold";
 const priorityLabels = { high: "Tinggi", medium: "Sedang", low: "Rendah" };
@@ -57,12 +58,19 @@ export default function DashboardPage() {
       courseClass: `${badgeBase} bg-secondary-container text-on-secondary-fixed`, priority: priorityLabels[t.priority] || "Sedang",
       priorityClass: `${badgeBase} ${priorityClasses[t.priority] || priorityClasses.medium}`, urgent: t.priority === "high",
       deadline: formatDeadline(t.deadline), deadlineClass: "flex items-center gap-1 font-label-sm text-label-sm text-text-muted",
-      done: t.status === "done" })), [tasks, query, courses]);
+      status: t.status || "todo", done: t.status === "done" })), [tasks, query, courses]);
 
   const toggleTask = (id) => {
     const next = tasks.map((t) => String(t.id) !== String(id) ? t : t.status === "done"
       ? { ...t, status: "todo", doneAt: undefined }
       : { ...t, status: "done", doneAt: Date.now() });
+    saveTasks(next);
+    setTasks(next);
+  };
+
+  const changeStatus = (id, status) => {
+    const next = updateTaskStatus(tasks, id, status);
+    if (next === tasks) return;
     saveTasks(next);
     setTasks(next);
   };
@@ -133,7 +141,7 @@ export default function DashboardPage() {
               <div className="flex flex-wrap gap-2 items-center w-full sm:w-auto"><input aria-label="Cari tugas" placeholder="Cari tugas..." value={query} onChange={(e) => setQuery(e.target.value)} className="min-w-0 flex-1 sm:flex-initial bg-surface-clean rounded-lg p-2 shadow-sm text-on-surface"/><Link to="/tasks" className="font-label-sm text-primary underline whitespace-nowrap">Semua Tugas</Link></div>
             </div>
             <div className="flex flex-col gap-space-sm">
-              {visibleTasks.length ? visibleTasks.map((t) => <TaskRow key={t.id} task={t} onToggle={toggleTask} />) : <div className="rounded-xl bg-surface-clean p-space-lg text-text-muted">Belum ada tugas. Tambahkan tugas pertama melalui tombol di atas.</div>}
+              {visibleTasks.length ? visibleTasks.map((t) => <TaskRow key={t.id} task={t} onToggle={toggleTask} onChangeStatus={changeStatus} />) : <div className="rounded-xl bg-surface-clean p-space-lg text-text-muted">Belum ada tugas. Tambahkan tugas pertama melalui tombol di atas.</div>}
             </div>
           </div>
           <div className="lg:col-span-4 flex flex-col gap-space-md">
