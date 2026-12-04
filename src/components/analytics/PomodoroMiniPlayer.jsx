@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Link, useLocation } from "react-router-dom";
+import { useAuth } from "../../hooks/useAuth.js";
 import { usePomodoroContext } from "../../context/PomodoroContext.jsx";
 import AudioPlayerBar from "./AudioPlayerBar.jsx";
 
@@ -127,6 +128,7 @@ function MiniPlayerBody({
  * user berpindah ke aplikasi lain.
  */
 export default function PomodoroMiniPlayer() {
+  const { isLoggedIn } = useAuth();
   const { pathname } = useLocation();
   const {
     mode,
@@ -151,9 +153,9 @@ export default function PomodoroMiniPlayer() {
   } = usePomodoroContext();
 
   const onAnalytics = pathname === "/analytics";
-  const onAuthPage = pathname === "/login" || pathname === "/register";
-  // Tampilkan mini-player di halaman lain (termasuk Landing Page) jika timer/musik aktif & tidak sedang dalam mode PiP eksternal
-  const showInPage = !onAnalytics && !onAuthPage && (isActive || Boolean(ytSrc)) && !pipWindow;
+  const onPublicPage = ["/", "/login", "/register", "/auth/google/callback", "/forgot-password", "/reset-password"].includes(pathname);
+  // Tampilkan mini-player hanya jika user login, tidak di halaman publik/analytics, dan timer/musik aktif
+  const showInPage = isLoggedIn && !onAnalytics && !onPublicPage && (isActive || Boolean(ytSrc)) && !pipWindow;
 
   const [collapsed, setCollapsed] = useState(false);
   const [pos, setPos] = useState(null);
@@ -179,6 +181,7 @@ export default function PomodoroMiniPlayer() {
     window.addEventListener("mouseup", onUp);
     window.addEventListener("touchmove", onMove, { passive: true });
     window.addEventListener("touchend", onUp);
+
     return () => {
       window.removeEventListener("mousemove", onMove);
       window.removeEventListener("mouseup", onUp);
@@ -218,6 +221,8 @@ export default function PomodoroMiniPlayer() {
     pause,
     reset,
   };
+
+  if (!isLoggedIn) return null;
 
   return (
     <>

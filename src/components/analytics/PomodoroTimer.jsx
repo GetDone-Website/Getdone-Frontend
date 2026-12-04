@@ -27,6 +27,7 @@ export default function PomodoroTimer({ initialTaskId = "" }) {
     ytUrl,
     ytSrc,
     ytMessage,
+    mediaHistory,
     currentCycle,
     isPipSupported,
     pipWindow,
@@ -47,6 +48,9 @@ export default function PomodoroTimer({ initialTaskId = "" }) {
     toggleSettings,
     submitYouTube,
     stopYouTube,
+    playFromHistory,
+    removeHistoryItem,
+    clearHistory,
     openPip,
     closePip,
   } = usePomodoroContext();
@@ -389,6 +393,97 @@ export default function PomodoroTimer({ initialTaskId = "" }) {
                 </p>
                 {ytSrc && <AudioPlayerBar />}
               </form>
+
+              {/* Riwayat Putar (Recently Played) per Akun */}
+              <div className="mt-3 pt-3 border-t border-border-subtle/70 flex flex-col gap-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-1.5">
+                    <span className="material-symbols-outlined text-[18px] text-primary">history</span>
+                    <strong className="font-label-md text-label-md text-on-surface">Riwayat Putar</strong>
+                    <span className="px-1.5 py-0.5 rounded-full bg-surface-container text-[11px] font-bold text-text-muted">
+                      {mediaHistory.length}
+                    </span>
+                  </div>
+                  {mediaHistory.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={clearHistory}
+                      className="text-xs font-semibold text-state-urgent hover:underline"
+                    >
+                      Bersihkan Semua
+                    </button>
+                  )}
+                </div>
+
+                {mediaHistory.length === 0 ? (
+                  <p className="font-body-sm text-body-sm text-text-muted">
+                    Belum ada riwayat lagu atau playlist yang diputar pada akun ini.
+                  </p>
+                ) : (
+                  <div className="max-h-56 overflow-y-auto flex flex-col gap-1.5 pr-1">
+                    {mediaHistory.map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex items-center justify-between gap-2.5 p-2 rounded-xl bg-surface-container-low border border-border-subtle/60"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                          {item.thumbnailUrl ? (
+                            <img
+                              src={item.thumbnailUrl}
+                              alt={item.title}
+                              className="w-10 h-10 rounded-lg object-cover flex-shrink-0"
+                            />
+                          ) : (
+                            <div className="w-10 h-10 rounded-lg bg-primary-container/15 text-primary flex items-center justify-center flex-shrink-0">
+                              <span className="material-symbols-outlined text-[18px]">
+                                {item.type === "playlist" ? "queue_music" : "music_note"}
+                              </span>
+                            </div>
+                          )}
+                          <div className="min-w-0 flex-1">
+                            <div className="font-label-md text-label-md text-on-surface font-semibold truncate">
+                              {item.title}
+                            </div>
+                            <div className="flex items-center gap-1.5 text-[11px] text-text-muted">
+                              <span className="px-1.5 py-0.2 rounded bg-surface-container font-semibold text-primary">
+                                {item.type === "playlist" ? "Playlist" : "Single"}
+                              </span>
+                              <span>·</span>
+                              <span className="truncate">
+                                {new Date(item.lastPlayedAt).toLocaleDateString("id-ID", {
+                                  day: "numeric",
+                                  month: "short",
+                                  hour: "2-digit",
+                                  minute: "2-digit",
+                                })}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1 flex-shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => playFromHistory(item)}
+                            title="Putar kembali"
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-primary-container text-on-primary text-xs font-semibold hover:bg-cta-hover transition-colors"
+                          >
+                            <span className="material-symbols-outlined text-[15px]">play_arrow</span>
+                            <span>Putar</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => removeHistoryItem(item.id)}
+                            title="Hapus dari riwayat"
+                            className="p-1.5 rounded-lg text-text-muted hover:text-state-urgent hover:bg-surface-container-high transition-colors"
+                          >
+                            <span className="material-symbols-outlined text-[16px]">delete</span>
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </section>
           </div>
         </div>

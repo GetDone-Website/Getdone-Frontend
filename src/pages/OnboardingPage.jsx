@@ -1,6 +1,8 @@
 import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { toast } from "sonner";
 import ProgressStepper from "../components/onboarding/ProgressStepper.jsx";
+import { useConfirm } from "../context/ConfirmContext.jsx";
 import { usePageMeta } from "../hooks/usePageMeta.js";
 import { importOnboardingCourses } from "../services/courseService.js";
 import {
@@ -9,6 +11,8 @@ import {
   getAcademicCalendar,
   saveOnboarding,
 } from "../services/onboardingService.js";
+import { loadProfile, saveProfile } from "../services/userService.js";
+import { useAuth } from "../hooks/useAuth.js";
 import { ROUTES } from "../utils/constants.js";
 
 const HERO_IMG =
@@ -34,7 +38,17 @@ export default function OnboardingPage() {
     bodyClass: "auth-page bg-background font-body-md text-body-md text-on-surface antialiased min-h-screen",
   });
   const navigate = useNavigate();
+  const confirm = useConfirm();
+  const { updateSessionUser } = useAuth();
   const { academicStartYear, currentTerm } = useMemo(() => getAcademicCalendar(), []);
+
+  const [profileInitial] = useState(() => loadProfile());
+  const needsProfileCompletion = !profileInitial.nim;
+  const [profileForm, setProfileForm] = useState({
+    fullName: profileInitial.fullName || "",
+    nim: profileInitial.nim || "",
+    university: profileInitial.university || "",
+  });
 
   const [step, setStep] = useState(1);
   const [error, setError] = useState("");
@@ -120,7 +134,29 @@ export default function OnboardingPage() {
     return true;
   };
 
-  const finishSetup = (skipCurrentCourses = false) => {
+  const finishSetup = async (skipCurrentCourses = false) => {
+    if (needsProfileCompletion) {
+      if (!profileForm.fullName.trim() || profileForm.fullName.trim().length < 2) {
+        fail(1, "Masukkan nama lengkap Anda (minimal 2 karakter).");
+        return;
+      }
+      if (!profileForm.nim.trim() || profileForm.nim.trim().length < 4) {
+        fail(1, "Masukkan NIM Anda (minimal 4 karakter) sebelum melanjutkan.");
+        return;
+      }
+      try {
+        const updated = await saveProfile({
+          fullName: profileForm.fullName.trim(),
+          nim: profileForm.nim.trim(),
+          university: profileForm.university.trim(),
+        });
+        if (updated) updateSessionUser(updated);
+      } catch (err) {
+        fail(1, err.message || "Gagal menyimpan data profil mahasiswa.");
+        toast.error(err.message || "Gagal menyimpan data profil mahasiswa.");
+        return;
+      }
+    }
     if (!yearEntered || yearInvalid) {
       fail(1, "Masukkan tahun masuk akademik yang valid sebelum menyimpan konfigurasi.");
       entryYearRef.current?.focus();
@@ -134,9 +170,13 @@ export default function OnboardingPage() {
     const plannedArrears = savedArrears.reduce((sum, c) => sum + c.credits, 0);
     const plannedCourses = savedCourses.reduce((sum, c) => sum + c.credits, 0);
     if (!skipCurrentCourses && plannedArrears + plannedCourses > targetSks) {
-      const proceed = window.confirm(
-        `Total rencana adalah ${plannedArrears + plannedCourses} SKS, melebihi target ${targetSks} SKS. Simpan rencana ini tetap?`,
-      );
+      const proceed = await confirm({
+        title: "Melebihi Target SKS",
+        message: `Total rencana adalah ${plannedArrears + plannedCourses} SKS, melebihi target ${targetSks} SKS. Tetap simpan rencana ini?`,
+        confirmText: "Ya, Simpan",
+        cancelText: "Periksa Lagi",
+        variant: "warning",
+      });
       if (!proceed) return goToStep(4);
     }
     const saved = saveOnboarding({
@@ -154,9 +194,11 @@ export default function OnboardingPage() {
     });
     if (!saved) {
       fail(4, "Penyimpanan lokal gagal. Periksa pengaturan penyimpanan browser, lalu coba lagi.");
+      toast.error("Gagal menyimpan konfigurasi onboarding.");
       return;
     }
     importOnboardingCourses({ courses: savedCourses, arrears: savedArrears, activeSemester });
+    toast.success("Setup akademik selesai! Selamat datang di Dashboard.");
     navigate(ROUTES.dashboard);
   };
 
@@ -230,6 +272,56 @@ export default function OnboardingPage() {
               {/* ---------- Langkah 1 ---------- */}
               {step === 1 && (
                 <section className="flex flex-col gap-4">
+                  {needsProfileCompletion && (
+                    <div className="p-4 rounded-xl bg-surface-container-low border border-border-subtle flex flex-col gap-3">
+                      <div className="flex items-center gap-3">
+                        {profileInitial.avatarUrl ? (
+                          <img src={profileInitial.avatarUrl} alt={profileForm.fullName} className="w-11 h-11 rounded-full object-cover border border-border-subtle" />
+                        ) : (
+                          <div className="w-11 h-11 rounded-full bg-primary-container text-on-primary flex items-center justify-center font-bold">
+                            {(profileForm.fullName || "GD").slice(0, 2).toUpperCase()}
+                          </div>
+                        )}
+                        <div>
+                          <div className="font-label-lg text-label-lg text-on-surface font-bold">Data Diri Mahasiswa (Akun Google)</div>
+                          <div className="font-body-sm text-body-sm text-text-muted">Lengkapi NIM Anda untuk mempersonalisasi profil akademik.</div>
+                        </div>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <label className="flex flex-col gap-1 font-label-md text-label-md text-on-surface">
+                          Nama Lengkap
+                          <input
+                            type="text"
+                            required
+                            className="px-3.5 py-2.5 rounded-xl border border-border-subtle bg-surface-clean text-on-surface"
+                            value={profileForm.fullName}
+                            onChange={(e) => setProfileForm((p) => ({ ...p, fullName: e.target.value }))}
+                          />
+                        </label>
+                        <label className="flex flex-col gap-1 font-label-md text-label-md text-on-surface">
+                          NIM *
+                          <input
+                            type="text"
+                            required
+                            placeholder="Contoh: 2505551009"
+                            className="px-3.5 py-2.5 rounded-xl border border-border-subtle bg-surface-clean text-on-surface"
+                            value={profileForm.nim}
+                            onChange={(e) => setProfileForm((p) => ({ ...p, nim: e.target.value }))}
+                          />
+                        </label>
+                        <label className="flex flex-col gap-1 font-label-md text-label-md text-on-surface">
+                          Universitas
+                          <input
+                            type="text"
+                            placeholder="Contoh: Universitas Udayana"
+                            className="px-3.5 py-2.5 rounded-xl border border-border-subtle bg-surface-clean text-on-surface"
+                            value={profileForm.university}
+                            onChange={(e) => setProfileForm((p) => ({ ...p, university: e.target.value }))}
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  )}
                   <div className="flex items-center gap-2">
                     <span className="w-2 h-5 bg-primary-container rounded-full"></span>
                     <h2 className={SECTION_TITLE}>1. Tahun Masuk &amp; Semester Akademik</h2>

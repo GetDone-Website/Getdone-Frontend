@@ -1,15 +1,17 @@
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
+import { SkeletonTable, SkeletonTaskRow } from "../components/common/Skeleton.jsx";
 import TaskCard from "../components/tasks/TaskCard.jsx";
 import TaskTable from "../components/tasks/TaskTable.jsx";
 import { CreateTaskModal, EditTaskModal } from "../components/tasks/TaskModals.jsx";
+import { useCourses } from "../hooks/useCourses.js";
 import { usePageMeta } from "../hooks/usePageMeta.js";
+import { useConfirm } from "../context/ConfirmContext.jsx";
 import { useTasks } from "../hooks/useTasks.js";
 import { courseLabel, getCourses, resolveCourseId, taskMatchesCourse } from "../services/academicData.js";
 import { loadPreferences } from "../services/preferencesService.js";
 import { STATUS } from "../services/taskService.js";
 import { API_ENABLED } from "../services/api.js";
-import { loadCourses } from "../services/courseService.js";
 
 const COLUMNS = [
   { key: "todo", title: "To Do", dot: "bg-text-muted", countId: "count-todo", cardsId: "col-todo-cards", addTitle: "Tambah ke kolom To Do" },
@@ -59,9 +61,10 @@ export default function TasksPage() {
     bodyClass: "bg-background font-body-md text-body-md text-on-surface antialiased min-h-screen",
   });
 
-  const { tasks, addTask, removeTask, updateTask } = useTasks();
+  const { tasks, isLoading: tasksLoading, addTask, removeTask, updateTask } = useTasks();
+  const { courses: remoteCourses } = useCourses();
   const [searchParams] = useSearchParams();
-  const academicCourses = useMemo(() => API_ENABLED ? loadCourses() : getCourses(), []);
+  const academicCourses = useMemo(() => API_ENABLED ? remoteCourses : getCourses(), [remoteCourses]);
 
   const requestedCourse = searchParams.get("course") || "all";
   const requestedId = requestedCourse === "all" ? "all" : resolveCourseId(requestedCourse, academicCourses);
@@ -111,8 +114,20 @@ export default function TasksPage() {
     return { filtered: [...list].sort(sortFn), groups: g };
   }, [tasks, query, courseFilter, statusFilter, academicCourses, prefs.tasksDefaultSort]);
 
-  const handleDelete = (id) => {
-    if (!prefs.confirmDeleteTask || window.confirm("Hapus tugas ini?")) removeTask(id);
+  const confirm = useConfirm();
+  const handleDelete = async (id) => {
+    if (prefs.confirmDeleteTask) {
+      const target = tasks.find((t) => String(t.id) === String(id));
+      const ok = await confirm({
+        title: "Hapus Tugas?",
+        message: `Tugas "${target?.title || "ini"}" akan dihapus permanen.`,
+        confirmText: "Hapus",
+        cancelText: "Batal",
+        variant: "danger",
+      });
+      if (!ok) return;
+    }
+    removeTask(id);
   };
   const handleStatus = (id, status) => STATUS[status] && updateTask(id, { status });
   const handleCreate = (task) => {
@@ -214,7 +229,9 @@ export default function TasksPage() {
                   )}
                 </div>
                 <div className="flex flex-col gap-space-md min-h-[160px] lg:min-h-[400px]" id={col.cardsId}>
-                  {groups[col.key].length === 0 ? (
+                  {tasksLoading ? (
+                    Array.from({ length: 3 }).map((_, idx) => <SkeletonTaskRow key={idx} />)
+                  ) : groups[col.key].length === 0 ? (
                     <p className="text-center text-text-muted font-body-sm text-body-sm py-space-lg">Belum ada tugas</p>
                   ) : (
                     groups[col.key].map((task) => (
@@ -231,7 +248,11 @@ export default function TasksPage() {
           </div>
         ) : (
           <div className="flex flex-col gap-space-md w-full bg-surface-clean rounded-xl p-space-lg shadow-sm transition-opacity duration-200" id="table-view">
-            <TaskTable tasks={filtered} courseName={courseName} onEdit={setEditing} onDelete={handleDelete} onStatusChange={handleStatus} />
+            {tasksLoading ? (
+              <SkeletonTable rows={5} />
+            ) : (
+              <TaskTable tasks={filtered} courseName={courseName} onEdit={setEditing} onDelete={handleDelete} onStatusChange={handleStatus} />
+            )}
           </div>
         )}
 

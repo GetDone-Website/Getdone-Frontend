@@ -1,9 +1,15 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { SkeletonCard } from "../components/common/Skeleton.jsx";
 import ProfileSettingsPanel from "../components/profile/ProfileSettingsPanel.jsx";
 import GoogleConnectionPanel from "../components/google/GoogleConnectionPanel.jsx";
 import { useAuth } from "../hooks/useAuth.js";
 import { usePageMeta } from "../hooks/usePageMeta.js";
+import { API_ENABLED } from "../services/api.js";
+import { QUERY_KEYS } from "../services/queryClient.js";
+import { fetchProfileFromServer } from "../services/remoteSync.js";
 import { changeEmail, loadProfile, saveProfile, uploadProfileAvatar } from "../services/userService.js";
 import { DEFAULT_AVATARS, ROUTES } from "../utils/constants.js";
 
@@ -26,6 +32,11 @@ export default function ProfilePage() {
 
   const { updateSessionUser } = useAuth();
   const [p, setP] = useState(() => loadProfile());
+  const { data: remoteUser, isLoading: profileLoading } = useQuery({
+    queryKey: QUERY_KEYS.me,
+    queryFn: fetchProfileFromServer,
+    enabled: API_ENABLED,
+  });
   const fileInputRef = useRef(null);
 
   const [editing, setEditing] = useState(false);
@@ -47,6 +58,10 @@ export default function ProfilePage() {
     setEmailForm((prev) => ({ ...prev, email: next.email }));
   };
 
+  useEffect(() => {
+    if (remoteUser) refreshProfile();
+  }, [remoteUser]);
+
   const handleSaveProfile = async (e) => {
     e.preventDefault();
     if (savingProfile) return;
@@ -61,8 +76,10 @@ export default function ProfilePage() {
       refreshProfile(updated);
       setEditing(false);
       setFeedback({ type: "success", text: "Data diri berhasil diperbarui." });
+      toast.success("Data diri berhasil diperbarui.");
     } catch (error) {
       setFeedback({ type: "error", text: error.message });
+      toast.error(error.message || "Gagal memperbarui data diri.");
     } finally {
       setSavingProfile(false);
     }
@@ -80,9 +97,12 @@ export default function ProfilePage() {
         avatarUrl: url,
       });
       refreshProfile(updated);
-      setFeedback({ type: "success", text: url ? "Foto profil berhasil diperbarui." : "Foto profil dikembalikan ke inisial." });
+      const msg = url ? "Foto profil berhasil diperbarui." : "Foto profil dikembalikan ke inisial.";
+      setFeedback({ type: "success", text: msg });
+      toast.success(msg);
     } catch (error) {
       setFeedback({ type: "error", text: error.message });
+      toast.error(error.message || "Gagal memperbarui foto profil.");
     } finally {
       setSavingAvatar(false);
     }
@@ -98,8 +118,10 @@ export default function ProfilePage() {
       const updated = await uploadProfileAvatar(file);
       refreshProfile(updated);
       setFeedback({ type: "success", text: "Foto profil berhasil diunggah." });
+      toast.success("Foto profil berhasil diunggah.");
     } catch (error) {
       setFeedback({ type: "error", text: error.message });
+      toast.error(error.message || "Gagal mengunggah foto profil.");
     } finally {
       setSavingAvatar(false);
     }
@@ -119,8 +141,10 @@ export default function ProfilePage() {
       setEmailModal(false);
       setEmailForm((prev) => ({ ...prev, currentPassword: "" }));
       setFeedback({ type: "success", text: "Email akun berhasil diperbarui." });
+      toast.success("Email akun berhasil diperbarui.");
     } catch (error) {
       setFeedback({ type: "error", text: error.message });
+      toast.error(error.message || "Gagal memperbarui email.");
     } finally {
       setSavingEmail(false);
     }
@@ -157,18 +181,24 @@ export default function ProfilePage() {
         )}
 
         <section className="gd-profile-metrics" aria-label="Ringkasan akademik">
-          <div className="gd-profile-metric">
-            <span>SKS Semester Berjalan</span><strong id="profile-total-sks">{p.currentSks} SKS</strong>
-            <p className="gd-profile-note" id="profile-target-sks">{p.targetSks ? `Target semester: ${p.targetSks} SKS` : "Target SKS belum diatur"}</p>
-          </div>
-          <div className="gd-profile-metric">
-            <span>Mata Kuliah Semester Ini</span><strong id="profile-course-count">{p.currentCourseCount}</strong>
-            <p className="gd-profile-note" id="profile-course-detail">{p.failedCount} mata kuliah berstatus tidak lulus di catatan riwayat</p>
-          </div>
-          <div className="gd-profile-metric">
-            <span>Tugas Selesai</span><strong id="profile-done-tasks">{p.completedTasks.length}</strong>
-            <p className="gd-profile-note" id="profile-task-detail">{p.taskCount} tugas tercatat seluruh status</p>
-          </div>
+          {profileLoading && !p.email ? (
+            Array.from({ length: 3 }).map((_, idx) => <SkeletonCard key={idx} />)
+          ) : (
+            <>
+              <div className="gd-profile-metric">
+                <span>SKS Semester Berjalan</span><strong id="profile-total-sks">{p.currentSks} SKS</strong>
+                <p className="gd-profile-note" id="profile-target-sks">{p.targetSks ? `Target semester: ${p.targetSks} SKS` : "Target SKS belum diatur"}</p>
+              </div>
+              <div className="gd-profile-metric">
+                <span>Mata Kuliah Semester Ini</span><strong id="profile-course-count">{p.currentCourseCount}</strong>
+                <p className="gd-profile-note" id="profile-course-detail">{p.failedCount} mata kuliah berstatus tidak lulus di catatan riwayat</p>
+              </div>
+              <div className="gd-profile-metric">
+                <span>Tugas Selesai</span><strong id="profile-done-tasks">{p.completedTasks.length}</strong>
+                <p className="gd-profile-note" id="profile-task-detail">{p.taskCount} tugas tercatat seluruh status</p>
+              </div>
+            </>
+          )}
         </section>
 
         <div className="gd-profile-grid">

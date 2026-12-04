@@ -1,13 +1,15 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { toast } from "sonner";
 import DashboardCalendar from "../components/calendar/DashboardCalendar.jsx";
+import { SkeletonCalendar, SkeletonCard, SkeletonTaskRow } from "../components/common/Skeleton.jsx";
 import TaskRow from "../components/dashboard/TaskRow.jsx";
+import { useCourses } from "../hooks/useCourses.js";
 import { usePageMeta } from "../hooks/usePageMeta.js";
+import { useTasks } from "../hooks/useTasks.js";
 import { courseLabel } from "../services/academicData.js";
-import { loadCourses } from "../services/courseService.js";
 import { loadPreferences } from "../services/preferencesService.js";
-import { loadTasks, saveTasks, formatDeadline } from "../services/taskService.js";
-import { updateTaskStatus } from "../services/taskStatus.js";
+import { formatDeadline } from "../services/taskService.js";
 
 const badgeBase = "px-2 py-0.5 rounded-md font-label-sm text-label-sm font-semibold";
 const priorityLabels = { high: "Tinggi", medium: "Sedang", low: "Rendah" };
@@ -21,8 +23,9 @@ const newDraft = () => ({ title: "", course: "", priority: "medium", description
 
 export default function DashboardPage() {
   usePageMeta({ title: "Dashboard | GetDone" });
-  const [tasks, setTasks] = useState(loadTasks);
-  const [courses, setCourses] = useState(loadCourses);
+  const { tasks, isLoading: tasksLoading, addTask, updateTask } = useTasks();
+  const { courses, isLoading: coursesLoading } = useCourses();
+  const isLoading = tasksLoading || coursesLoading;
   const [query, setQuery] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
   const [draft, setDraft] = useState(newDraft);
@@ -30,15 +33,9 @@ export default function DashboardPage() {
   const [urgentHours, setUrgentHours] = useState(() => loadPreferences().urgentThresholdHours);
 
   useEffect(() => {
-    const refreshTasks = () => setTasks(loadTasks());
-    const refreshCourses = () => setCourses(loadCourses());
     const refreshPrefs = () => setUrgentHours(loadPreferences().urgentThresholdHours);
-    window.addEventListener("getdone:tasks-changed", refreshTasks);
-    window.addEventListener("getdone:courses-changed", refreshCourses);
     window.addEventListener("getdone:preferences-changed", refreshPrefs);
     return () => {
-      window.removeEventListener("getdone:tasks-changed", refreshTasks);
-      window.removeEventListener("getdone:courses-changed", refreshCourses);
       window.removeEventListener("getdone:preferences-changed", refreshPrefs);
     };
   }, []);
@@ -61,29 +58,36 @@ export default function DashboardPage() {
       status: t.status || "todo", done: t.status === "done" })), [tasks, query, courses]);
 
   const toggleTask = (id) => {
-    const next = tasks.map((t) => String(t.id) !== String(id) ? t : t.status === "done"
-      ? { ...t, status: "todo", doneAt: undefined }
-      : { ...t, status: "done", doneAt: Date.now() });
-    saveTasks(next);
-    setTasks(next);
+    const target = tasks.find((t) => String(t.id) === String(id));
+    if (!target) return;
+    const willBeDone = target.status !== "done";
+    const res = updateTask(id, willBeDone ? { status: "done", doneAt: Date.now() } : { status: "todo", doneAt: undefined });
+    if (!res.ok) return toast.error(res.error || "Gagal memperbarui status tugas.");
+    if (willBeDone) toast.success("Tugas ditandai selesai!");
+    else toast.info("Status tugas dikembalikan ke To Do.");
   };
 
   const changeStatus = (id, status) => {
-    const next = updateTaskStatus(tasks, id, status);
-    if (next === tasks) return;
-    saveTasks(next);
-    setTasks(next);
+    const target = tasks.find((t) => String(t.id) === String(id));
+    if (!target || target.status === status) return;
+    const res = updateTask(id, status === "done" ? { status: "done", doneAt: Date.now() } : { status, doneAt: undefined });
+    if (!res.ok) return toast.error(res.error || "Gagal memperbarui status tugas.");
+    if (status === "done") toast.success("Tugas ditandai selesai!");
+    else toast.info("Status tugas diperbarui.");
   };
 
   const saveQuickTask = (event) => {
     event.preventDefault();
     if (!draft.title.trim() || !draft.deadline) return;
-    const next = [{ id: `dashboard-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-      title: draft.title.trim(), course: draft.course, priority: draft.priority, deadline: draft.deadline,
-      desc: draft.description.trim(), status: "todo" }, ...tasks];
-    saveTasks(next);
-    setTasks(next);
-    setNotice("Tugas baru berhasil ditambahkan. Perubahan dikirim ke Laravel.");
+    const res = addTask({
+      title: draft.title.trim(),
+      course: draft.course,
+      priority: draft.priority,
+      deadline: draft.deadline,
+      desc: draft.description.trim(),
+    });
+    if (!res.ok) return toast.error(res.error || "Gagal menyimpan tugas baru.");
+    toast.success("Tugas baru berhasil ditambahkan.");
     setModalOpen(false);
     setDraft(newDraft());
   };
@@ -115,25 +119,27 @@ export default function DashboardPage() {
         </div>
         {notice && <div role="status" className="bg-surface-container-low rounded-lg px-space-md py-space-sm text-on-surface font-body-sm">{notice} <button onClick={() => setNotice("")} className="underline ml-2">Tutup</button></div>}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-gutter">
-          {[
-            { label: "Tugas Berjalan", value: counts.active, meta: `${counts.total} tugas terdaftar`, icon: "assignment", color: "text-primary" },
-            { label: "Tugas Selesai", value: counts.completed, meta: `${counts.rate}% dari seluruh tugas`, icon: "check_circle", color: "text-state-done" },
-            { label: `Tenggat ≤ ${urgentHours} Jam`, value: counts.urgent, meta: "Belum diselesaikan", icon: "alarm_on", color: "text-state-urgent" },
-          ].map((stat) => (
-            <div key={stat.label} className="bg-surface-clean rounded-xl p-space-lg shadow-sm">
-              <div className="flex justify-between items-start gap-3">
-                <div><p className="font-label-md text-label-md text-text-muted uppercase tracking-wider">{stat.label}</p><div className={`font-display-lg text-display-lg font-bold mt-space-sm ${stat.color}`}>{stat.value}</div></div>
-                <span className={`material-symbols-outlined text-[30px] ${stat.color}`}>{stat.icon}</span>
-              </div>
-              <div className="font-body-sm text-body-sm text-text-muted mt-space-md">{stat.meta}</div>
-            </div>
-          ))}
+          {isLoading
+            ? Array.from({ length: 3 }).map((_, idx) => <SkeletonCard key={idx} />)
+            : [
+                { label: "Tugas Berjalan", value: counts.active, meta: `${counts.total} tugas terdaftar`, icon: "assignment", color: "text-primary" },
+                { label: "Tugas Selesai", value: counts.completed, meta: `${counts.rate}% dari seluruh tugas`, icon: "check_circle", color: "text-state-done" },
+                { label: `Tenggat ≤ ${urgentHours} Jam`, value: counts.urgent, meta: "Belum diselesaikan", icon: "alarm_on", color: "text-state-urgent" },
+              ].map((stat) => (
+                <div key={stat.label} className="bg-surface-clean rounded-xl p-space-lg shadow-sm">
+                  <div className="flex justify-between items-start gap-3">
+                    <div><p className="font-label-md text-label-md text-text-muted uppercase tracking-wider">{stat.label}</p><div className={`font-display-lg text-display-lg font-bold mt-space-sm ${stat.color}`}>{stat.value}</div></div>
+                    <span className={`material-symbols-outlined text-[30px] ${stat.color}`}>{stat.icon}</span>
+                  </div>
+                  <div className="font-body-sm text-body-sm text-text-muted mt-space-md">{stat.meta}</div>
+                </div>
+              ))}
         </div>
         <div className="bg-primary-container text-on-primary rounded-xl p-space-lg flex flex-col md:flex-row md:items-center md:justify-between gap-space-md">
           <div><div className="font-headline-sm text-headline-sm font-bold">Mulai Sesi Fokus Pomodoro Baru</div><div className="font-body-sm text-body-sm opacity-85">Selesaikan tugas Anda dan catat waktu belajar.</div></div>
           <Link to="/analytics" className="rounded-xl bg-surface-clean text-primary px-space-md py-space-sm font-semibold flex items-center justify-center gap-2"><span className="material-symbols-outlined">play_arrow</span>Buka Timer</Link>
         </div>
-        <DashboardCalendar tasks={tasks} courses={courses} onToggleTask={toggleTask} onAddTask={addTaskOnDate} />
+        {isLoading ? <SkeletonCalendar /> : <DashboardCalendar tasks={tasks} courses={courses} onToggleTask={toggleTask} onAddTask={addTaskOnDate} />}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-gutter items-start">
           <div className="lg:col-span-8 flex flex-col gap-space-md">
             <div className="flex items-center justify-between gap-3 flex-wrap">
@@ -141,12 +147,18 @@ export default function DashboardPage() {
               <div className="flex flex-wrap gap-2 items-center w-full sm:w-auto"><input aria-label="Cari tugas" placeholder="Cari tugas..." value={query} onChange={(e) => setQuery(e.target.value)} className="min-w-0 flex-1 sm:flex-initial bg-surface-clean rounded-lg p-2 shadow-sm text-on-surface"/><Link to="/tasks" className="font-label-sm text-primary underline whitespace-nowrap">Semua Tugas</Link></div>
             </div>
             <div className="flex flex-col gap-space-sm">
-              {visibleTasks.length ? visibleTasks.map((t) => <TaskRow key={t.id} task={t} onToggle={toggleTask} onChangeStatus={changeStatus} />) : <div className="rounded-xl bg-surface-clean p-space-lg text-text-muted">Belum ada tugas. Tambahkan tugas pertama melalui tombol di atas.</div>}
+              {isLoading
+                ? Array.from({ length: 4 }).map((_, idx) => <SkeletonTaskRow key={idx} />)
+                : visibleTasks.length
+                  ? visibleTasks.map((t) => <TaskRow key={t.id} task={t} onToggle={toggleTask} onChangeStatus={changeStatus} />)
+                  : <div className="rounded-xl bg-surface-clean p-space-lg text-text-muted">Belum ada tugas. Tambahkan tugas pertama melalui tombol di atas.</div>}
             </div>
           </div>
           <div className="lg:col-span-4 flex flex-col gap-space-md">
-            <div><h2 className="font-headline-sm text-headline-sm text-on-surface font-bold">Jadwal Kuliah Hari Ini</h2><p className="font-body-sm text-body-sm text-text-muted">{todayCourses.length} sesi dalam data Anda</p></div>
-            {todayCourses.length ? todayCourses.map((c) => <div key={c.id} className="bg-surface-clean rounded-xl p-space-md shadow-sm border-l-4 border-primary-container">
+            <div><h2 className="font-headline-sm text-headline-sm text-on-surface font-bold">Jadwal Kuliah Hari Ini</h2><p className="font-body-sm text-body-sm text-text-muted">{isLoading ? "Memuat jadwal..." : `${todayCourses.length} sesi dalam data Anda`}</p></div>
+            {isLoading
+              ? Array.from({ length: 2 }).map((_, idx) => <SkeletonCard key={idx} />)
+              : todayCourses.length ? todayCourses.map((c) => <div key={c.id} className="bg-surface-clean rounded-xl p-space-md shadow-sm border-l-4 border-primary-container">
               <div className="font-label-sm text-label-sm text-primary font-semibold">{c.time || "Jadwal belum diisi"} WITA</div>
               <div className="font-headline-sm text-headline-sm text-on-surface font-bold mt-1">{c.name}</div>
               <p className="font-body-sm text-body-sm text-text-muted mt-1">{c.lecturer || "Dosen belum ditentukan"}</p>

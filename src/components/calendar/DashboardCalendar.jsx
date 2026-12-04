@@ -1,8 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { courseLabel } from "../../services/academicData.js";
 import { buildMonth, buildWeekDays, dateKey, eventsForDay } from "../../services/calendarEvents.js";
 import GoogleImportModal from "../google/GoogleImportModal.jsx";
 import { getGoogleStatus, googleAvailable, listGoogleEvents } from "../../services/googleService.js";
+import { QUERY_KEYS } from "../../services/queryClient.js";
 import { eventTimeLabel, googleEventsByDay } from "../../services/googleEvents.js";
 import { buildIcs, icsFileName } from "../../services/icsExport.js";
 
@@ -25,28 +28,25 @@ export default function DashboardCalendar({ tasks, courses, onToggleTask, onAddT
   const [cursor, setCursor] = useState(() => new Date(now.getFullYear(), now.getMonth(), now.getDate()));
   const [selected, setSelected] = useState(todayKey);
   const [importOpen, setImportOpen] = useState(false);
-  const [gEvents, setGEvents] = useState([]);
-  const [gNote, setGNote] = useState("");
   const googleOn = googleAvailable();
-  const monthKey = `${cursor.getFullYear()}-${cursor.getMonth()}`;
+  const fromDate = useMemo(() => new Date(cursor.getFullYear(), cursor.getMonth(), 1 - 7), [cursor]);
+  const toDate = useMemo(() => new Date(fromDate.getTime() + 50 * DAY_MS), [fromDate]);
+  const fromKey = dateKey(fromDate);
+  const toKey = dateKey(toDate);
 
-  // Acara Google (baca-saja) untuk bulan yang dilihat + margin 1 minggu; maks. 50 hari (batas server 62).
-  useEffect(() => {
-    if (!googleOn) return undefined;
-    let cancelled = false;
-    (async () => {
-      try {
-        const status = await getGoogleStatus();
-        if (!status.connected || status.needs_reauth || !status.can_import) { if (!cancelled) { setGEvents([]); setGNote(""); } return; }
-        const from = new Date(cursor.getFullYear(), cursor.getMonth(), 1 - 7);
-        const rows = await listGoogleEvents(from, new Date(from.getTime() + 50 * DAY_MS));
-        if (!cancelled) { setGEvents(rows); setGNote(""); }
-      } catch (e) {
-        if (!cancelled) setGNote("Acara Google tidak dapat dimuat saat ini.");
-      }
-    })();
-    return () => { cancelled = true; };
-  }, [googleOn, monthKey, importOpen]); // eslint-disable-line react-hooks/exhaustive-deps
+  const { data: gStatus } = useQuery({
+    queryKey: QUERY_KEYS.googleStatus,
+    queryFn: getGoogleStatus,
+    enabled: googleOn,
+  });
+
+  const canFetchEvents = Boolean(googleOn && gStatus?.connected && !gStatus?.needs_reauth && gStatus?.can_import);
+  const { data: gEvents = [], isError: gError } = useQuery({
+    queryKey: QUERY_KEYS.googleEvents(fromKey, toKey),
+    queryFn: () => listGoogleEvents(fromDate, toDate),
+    enabled: canFetchEvents,
+  });
+  const gNote = gError ? "Acara Google tidak dapat dimuat saat ini." : "";
   const gByDay = useMemo(() => googleEventsByDay(gEvents), [gEvents]);
 
   const showCourses = filter !== "tugas" && filter !== "google";
@@ -76,6 +76,7 @@ export default function DashboardCalendar({ tasks, courses, onToggleTask, onAddT
     link.click();
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    toast.success("Jadwal kalender (.ics) berhasil diekspor.");
   };
 
   const cellClass = (cell, tall) => [

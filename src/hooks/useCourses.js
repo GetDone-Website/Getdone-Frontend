@@ -1,20 +1,38 @@
-import { useCallback, useState } from "react";
+import { useCallback } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
 import { getOnboarding } from "../services/academicData.js";
+import { API_ENABLED } from "../services/api.js";
 import { applyCourseEdit, buildCourseFromForm, loadCourses, saveCourses } from "../services/courseService.js";
+import { QUERY_KEYS, queryClient } from "../services/queryClient.js";
+import { fetchCoursesFromServer } from "../services/remoteSync.js";
 
-/** State mata kuliah + persistensi ke Laravel melalui service syncCollection. */
+/** State mata kuliah berbasis React Query (cache + deduplikasi) + persistensi write-through ke Laravel. */
 export function useCourses() {
-  const [courses, setCourses] = useState(loadCourses);
+  const {
+    data: courses = [],
+    isLoading,
+    isFetching,
+  } = useQuery({
+    queryKey: QUERY_KEYS.courses,
+    queryFn: fetchCoursesFromServer,
+    initialData: () => (API_ENABLED ? undefined : loadCourses()),
+  });
 
   const commit = useCallback((updater) => {
-    setCourses((prev) => {
-      const next = typeof updater === "function" ? updater(prev) : updater;
-      if (!saveCourses(next)) console.warn("Mata kuliah tidak dapat disimpan.");
-      return next;
-    });
+    const prev = queryClient.getQueryData(QUERY_KEYS.courses) ?? loadCourses();
+    const next = typeof updater === "function" ? updater(prev) : updater;
+    if (!saveCourses(next)) console.warn("Mata kuliah tidak dapat disimpan.");
+    queryClient.setQueryData(QUERY_KEYS.courses, next);
   }, []);
 
-  const removeCourse = useCallback((id) => commit((list) => list.filter((c) => String(c.id) !== String(id))), [commit]);
+  const removeCourse = useCallback(
+    (id) => {
+      commit((list) => list.filter((c) => String(c.id) !== String(id)));
+      toast.success("Mata kuliah berhasil dihapus.");
+    },
+    [commit],
+  );
 
   const setSemesterStatus = useCallback(
     (id, status) => {
@@ -31,6 +49,7 @@ export function useCourses() {
             : c,
         ),
       );
+      toast.info("Status semester mata kuliah diperbarui.");
     },
     [commit],
   );
@@ -39,8 +58,12 @@ export function useCourses() {
   const addCourse = useCallback(
     (form) => {
       const result = buildCourseFromForm(form, courses);
-      if (result.error) return result.error;
+      if (result.error) {
+        toast.error(result.error);
+        return result.error;
+      }
       commit((list) => [...list, result.course]);
+      toast.success("Mata kuliah berhasil ditambahkan.");
       return null;
     },
     [courses, commit],
@@ -50,10 +73,17 @@ export function useCourses() {
   const updateCourse = useCallback(
     (id, form) => {
       const current = courses.find((c) => String(c.id) === String(id));
-      if (!current) return "Mata kuliah tidak ditemukan.";
+      if (!current) {
+        toast.error("Mata kuliah tidak ditemukan.");
+        return "Mata kuliah tidak ditemukan.";
+      }
       const result = applyCourseEdit(form, current, courses);
-      if (result.error) return result.error;
+      if (result.error) {
+        toast.error(result.error);
+        return result.error;
+      }
       commit((list) => list.map((c) => (String(c.id) === String(id) ? result.course : c)));
+      toast.success("Mata kuliah berhasil diperbarui.");
       return null;
     },
     [courses, commit],
@@ -65,5 +95,5 @@ export function useCourses() {
     [commit],
   );
 
-  return { courses, addCourse, updateCourse, removeCourse, setSemesterStatus, setContract };
+  return { courses, isLoading, isFetching, addCourse, updateCourse, removeCourse, setSemesterStatus, setContract };
 }

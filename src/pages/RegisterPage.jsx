@@ -1,5 +1,7 @@
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
+import GoogleAuthButton from "../components/common/GoogleAuthButton.jsx";
 import ThemeToggle from "../components/common/ThemeToggle.jsx";
 import { useAuth } from "../hooks/useAuth.js";
 import { usePageMeta } from "../hooks/usePageMeta.js";
@@ -50,9 +52,11 @@ export default function RegisterPage() {
         password: form.password,
         university: form.university,
       });
+      toast.success("Akun berhasil dibuat! Silakan lengkapi setup semester awal.");
       navigate("/onboarding");
     } catch (error) {
       setErrorMessage(error.message);
+      toast.error(error.message || "Gagal mendaftarkan akun.");
     } finally {
       setSubmitting(false);
     }
@@ -178,6 +182,14 @@ export default function RegisterPage() {
                           Lengkapi data kemahasiswaan Anda untuk mempersonalisasi
                           ruang belajar.
                         </p>
+                      </div>
+                      <div className="mb-5">
+                        <GoogleAuthButton />
+                        <div className="relative flex py-3.5 items-center">
+                          <div className="flex-grow border-t border-border-subtle"></div>
+                          <span className="flex-shrink mx-3 text-label-sm text-text-muted uppercase tracking-wider">atau daftar dengan email</span>
+                          <div className="flex-grow border-t border-border-subtle"></div>
+                        </div>
                       </div>
                       {errorMessage && (
                         <div className="mb-4 p-3 rounded-xl bg-error-container/20 text-error font-body-sm text-body-sm border border-error/30" role="alert">

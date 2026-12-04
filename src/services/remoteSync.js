@@ -1,6 +1,7 @@
 import api, { API_ENABLED, getToken, unwrap } from "./api.js";
 import { courseFromApi, courseToApi, taskFromApi, taskToApi } from "./mappers.js";
-import { writeJSON } from "./storage.js";
+import { queryClient } from "./queryClient.js";
+import { readJSON, writeJSON } from "./storage.js";
 import { STORAGE_KEYS } from "../utils/constants.js";
 
 /**
@@ -101,43 +102,84 @@ export const resetHydration = () => {
   hydration = null;
   idMap.clear();
   Object.values(snapshots).forEach((s) => s.clear());
+  queryClient.clear();
 };
 
-/** Tarik profil, mata kuliah, dan tugas dari server ke localStorage (sekali per sesi halaman). */
+const applyCollectionFromApi = (name, rows) => {
+  const res = RESOURCES[name];
+  const list = rows.map(res.fromApi);
+  snapshots[name].clear();
+  list.forEach((item) => snapshots[name].set(String(item.id), JSON.stringify(res.toApi(item))));
+  writeJSON(res.key, list);
+  return list;
+};
+
+/** Fetch profil user (/users/me) saja dan simpan ke localStorage. */
+export async function fetchProfileFromServer() {
+  if (!enabled()) return readJSON(STORAGE_KEYS.user, null);
+  const profile = unwrap(await api.get("/users/me"));
+  const id = profile.id || "";
+  const email = profile.email || "";
+  const avatarUrl = profile.avatar_url || "";
+  const userObj = {
+    id,
+    fullName: profile.full_name,
+    nim: profile.nim || "",
+    email,
+    university: profile.university || "",
+    avatarUrl,
+    createdAt: profile.created_at,
+  };
+  writeJSON(STORAGE_KEYS.user, userObj);
+  writeJSON(STORAGE_KEYS.auth, {
+    isLoggedIn: true,
+    id,
+    fullName: profile.full_name,
+    email,
+    avatarUrl,
+    loggedAt: new Date().toISOString(),
+  });
+  if (profile.onboarding_data) writeJSON(STORAGE_KEYS.onboarding, profile.onboarding_data);
+  return userObj;
+}
+
+/** Fetch daftar mata kuliah (/courses) saja. */
+export async function fetchCoursesFromServer() {
+  if (!enabled()) return readJSON(STORAGE_KEYS.courses, []) || [];
+  return applyCollectionFromApi("courses", unwrap(await api.get("/courses")));
+}
+
+/** Fetch daftar tugas (/tasks) saja. */
+export async function fetchTasksFromServer() {
+  if (!enabled()) return readJSON(STORAGE_KEYS.tasks, []) || [];
+  return applyCollectionFromApi("tasks", unwrap(await api.get("/tasks")));
+}
+
+/** Fetch data analitik & sesi fokus (/analytics) saja. */
+export async function fetchAnalyticsFromServer() {
+  if (!enabled()) return readJSON(STORAGE_KEYS.focusSessions, []) || [];
+  const data = unwrap(await api.get("/analytics"));
+  const focusRows = (data?.focus_sessions || []).map((row) => ({
+    id: row.id,
+    taskId: row.task_id,
+    taskTitle: row.task_title,
+    durationMinutes: row.duration_minutes,
+    completedAt: row.completed_at,
+  }));
+  writeJSON(STORAGE_KEYS.focusSessions, focusRows);
+  return focusRows;
+}
+
+/** Tarik profil awal saat login/register (tidak memanggil /analytics atau /courses sekaligus di layout). */
 export function hydrateFromServer() {
   if (!enabled()) return Promise.resolve(false);
   if (!hydration) {
-    hydration = (async () => {
-      const [me, courses, tasks, analytics] = await Promise.all([
-        api.get("/users/me"), api.get("/courses"), api.get("/tasks"), api.get("/analytics")
-      ]);
-      const profile = unwrap(me);
-      const email = profile.email || "";
-      const avatarUrl = profile.avatar_url || "";
-      writeJSON(STORAGE_KEYS.user, { fullName: profile.full_name, nim: profile.nim || "", email, university: profile.university || "", avatarUrl, createdAt: profile.created_at });
-      writeJSON(STORAGE_KEYS.auth, { isLoggedIn: true, fullName: profile.full_name, email, avatarUrl, loggedAt: new Date().toISOString() });
-      if (profile.onboarding_data) writeJSON(STORAGE_KEYS.onboarding, profile.onboarding_data);
-
-      const load = (name, rows) => {
-        const res = RESOURCES[name];
-        const list = rows.map(res.fromApi);
-        snapshots[name].clear();
-        list.forEach((item) => snapshots[name].set(String(item.id), JSON.stringify(res.toApi(item))));
-        writeJSON(res.key, list); // langsung ke storage (bukan lewat save*) agar tidak memicu push balik
-      };
-      // Mata kuliah dulu: pemetaan course_id tugas bergantung pada id server mata kuliah.
-      load("courses", unwrap(courses));
-      load("tasks", unwrap(tasks));
-      const focusRows = unwrap(analytics)?.focus_sessions || [];
-      writeJSON(STORAGE_KEYS.focusSessions, focusRows.map((row) => ({
-        id: row.id, taskId: row.task_id, taskTitle: row.task_title,
-        durationMinutes: row.duration_minutes, completedAt: row.completed_at,
-      })));
-      return true;
-    })().catch((error) => {
-      hydration = null;
-      throw error;
-    });
+    hydration = fetchProfileFromServer()
+      .then(() => true)
+      .catch((error) => {
+        hydration = null;
+        throw error;
+      });
   }
   return hydration;
 }
@@ -145,13 +187,9 @@ export function hydrateFromServer() {
 /** Muat ulang daftar tugas dari server (mis. setelah sinkronisasi Google mengubah tugas di server). */
 export async function refreshTasksFromServer() {
   if (!enabled()) return false;
-  await flushSync(); // pastikan perubahan lokal sudah terkirim sebelum menimpa snapshot
-  const rows = unwrap(await api.get("/tasks"));
-  const res = RESOURCES.tasks;
-  const list = rows.map(res.fromApi);
-  snapshots.tasks.clear();
-  list.forEach((item) => snapshots.tasks.set(String(item.id), JSON.stringify(res.toApi(item))));
-  writeJSON(res.key, list);
+  await flushSync();
+  const list = await fetchTasksFromServer();
+  queryClient.setQueryData(["tasks"], list);
   window.dispatchEvent(new CustomEvent("getdone:tasks-changed"));
   return true;
 }

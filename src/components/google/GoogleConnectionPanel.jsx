@@ -1,47 +1,69 @@
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { Skeleton } from "../common/Skeleton.jsx";
 import { callbackMessage } from "../../services/googleEvents.js";
 import { disconnectGoogle, getGoogleAuthUrl, getGoogleStatus, googleAvailable, syncGoogle } from "../../services/googleService.js";
+import { QUERY_KEYS, queryClient } from "../../services/queryClient.js";
 
 const BTN = "px-4 py-2 rounded-xl font-label-md text-label-md transition-colors disabled:opacity-60";
 
 /** Panel koneksi Google Calendar di Profil. Google BUKAN metode login: hanya untuk sinkronisasi kalender. */
 export default function GoogleConnectionPanel() {
-  const [status, setStatus] = useState(null);
+  const available = googleAvailable();
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const [confirming, setConfirming] = useState(false);
   const [removeEvents, setRemoveEvents] = useState(false);
 
-  const load = useCallback(async () => {
-    try { setStatus(await getGoogleStatus()); } catch (e) { setMsg({ ok: false, text: e.message }); }
-  }, []);
+  const { data: status, isLoading } = useQuery({
+    queryKey: QUERY_KEYS.googleStatus,
+    queryFn: getGoogleStatus,
+    enabled: available,
+  });
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     if (params.get("google")) {
-      setMsg(callbackMessage(params.get("google"), params.get("reason")));
+      const cb = callbackMessage(params.get("google"), params.get("reason"));
+      setMsg(cb);
+      if (cb.ok) toast.success(cb.text);
+      else toast.error(cb.text);
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.googleStatus });
       window.history.replaceState({}, "", window.location.pathname); // bersihkan parameter agar tidak muncul lagi saat refresh
     }
-    if (googleAvailable()) load();
-  }, [load]);
+  }, []);
 
-  if (!googleAvailable()) return null;
+  if (!available) return null;
 
   const connect = async () => {
     setBusy(true);
     try { window.location.assign(await getGoogleAuthUrl()); }
-    catch (e) { setMsg({ ok: false, text: e.message }); setBusy(false); }
+    catch (e) { setMsg({ ok: false, text: e.message }); toast.error(e.message); setBusy(false); }
   };
   const syncNow = async () => {
     setBusy(true);
-    try { await syncGoogle(); setMsg({ ok: true, text: "Sinkronisasi selesai." }); } catch (e) { setMsg({ ok: false, text: e.message }); }
-    await load(); setBusy(false);
+    try {
+      await syncGoogle();
+      setMsg({ ok: true, text: "Sinkronisasi selesai." });
+      toast.success("Sinkronisasi Google Calendar selesai.");
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.tasks });
+    }
+    catch (e) { setMsg({ ok: false, text: e.message }); toast.error(e.message); }
+    await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.googleStatus });
+    setBusy(false);
   };
   const disconnect = async () => {
     setBusy(true);
-    try { await disconnectGoogle(removeEvents); setConfirming(false); setMsg({ ok: true, text: "Koneksi Google diputus." }); }
-    catch (e) { setMsg({ ok: false, text: e.message }); }
-    await load(); setBusy(false);
+    try {
+      await disconnectGoogle(removeEvents);
+      setConfirming(false);
+      setMsg({ ok: true, text: "Koneksi Google diputus." });
+      toast.info("Koneksi Google Calendar diputus.");
+    }
+    catch (e) { setMsg({ ok: false, text: e.message }); toast.error(e.message); }
+    await queryClient.invalidateQueries({ queryKey: QUERY_KEYS.googleStatus });
+    setBusy(false);
   };
 
   const connected = status?.connected;
@@ -56,7 +78,14 @@ export default function GoogleConnectionPanel() {
 
       {msg && <p role="status" className={`mt-3 text-body-md ${msg.ok ? "text-primary" : "text-error"}`}>{msg.text}</p>}
 
-      {status && !status.configured && <p className="mt-3 text-body-md text-text-muted">Integrasi Google belum dikonfigurasi di server (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET).</p>}
+      {isLoading && (
+        <div className="mt-4 flex flex-col gap-2">
+          <Skeleton className="h-4 w-2/3" />
+          <Skeleton className="h-10 w-44 rounded-xl" />
+        </div>
+      )}
+
+      {!isLoading && status && !status.configured && <p className="mt-3 text-body-md text-text-muted">Integrasi Google belum dikonfigurasi di server (GOOGLE_CLIENT_ID / GOOGLE_CLIENT_SECRET).</p>}
 
       {status?.configured && !connected && (
         <button type="button" className={`${BTN} mt-4 bg-primary-container text-on-primary`} disabled={busy} onClick={connect}>Hubungkan Google</button>

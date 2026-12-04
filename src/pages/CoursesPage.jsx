@@ -1,14 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
+import { SkeletonCard } from "../components/common/Skeleton.jsx";
 import AddCourseModal from "../components/courses/AddCourseModal.jsx";
 import CourseCard from "../components/courses/CourseCard.jsx";
 import CourseDetailModal from "../components/courses/CourseDetailModal.jsx";
 import { useCourses } from "../hooks/useCourses.js";
+import { useConfirm } from "../context/ConfirmContext.jsx";
 import { usePageMeta } from "../hooks/usePageMeta.js";
+import { useTasks } from "../hooks/useTasks.js";
 import { DAYS, nextOccurrence, withTaskMetrics } from "../services/courseService.js";
 import { resolveOnboardingPeriod } from "../services/onboardingService.js";
 import { loadPreferences } from "../services/preferencesService.js";
-import { loadTasks } from "../services/taskService.js";
 import { getOnboarding } from "../services/academicData.js";
 import { formatLongDate } from "../utils/formatDate.js";
 
@@ -38,7 +40,7 @@ export default function CoursesPage() {
     bodyClass: "bg-background font-body-md text-body-md text-on-surface antialiased min-h-screen",
   });
 
-  const { courses, addCourse, updateCourse, removeCourse, setSemesterStatus, setContract } = useCourses();
+  const { courses, isLoading: coursesLoading, addCourse, updateCourse, removeCourse, setSemesterStatus, setContract } = useCourses();
   const [prefs, setPrefs] = useState(() => loadPreferences());
   useEffect(() => {
     const onPrefs = () => setPrefs(loadPreferences());
@@ -46,7 +48,7 @@ export default function CoursesPage() {
     return () => window.removeEventListener("getdone:preferences-changed", onPrefs);
   }, []);
 
-  const [tasks] = useState(loadTasks);
+  const { tasks } = useTasks();
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState(() => loadPreferences().coursesDefaultSort);
   const [filter, setFilter] = useState("all");
@@ -113,9 +115,18 @@ export default function CoursesPage() {
     }
     return message;
   };
-  const handleDelete = (id) => {
+  const confirm = useConfirm();
+  const handleDelete = async (id) => {
     setMenuId(null);
-    if (window.confirm("Hapus mata kuliah ini?")) removeCourse(id);
+    const target = courses.find((c) => String(c.id) === String(id));
+    const ok = await confirm({
+      title: "Hapus Mata Kuliah?",
+      message: `Mata kuliah "${target?.name || "ini"}" akan dihapus dari daftar studi Anda.`,
+      confirmText: "Hapus",
+      cancelText: "Batal",
+      variant: "danger",
+    });
+    if (ok) removeCourse(id);
   };
 
   return (
@@ -207,7 +218,9 @@ export default function CoursesPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-gutter items-stretch" id="course-grid">
-            {visible.length === 0 ? (
+            {coursesLoading ? (
+              Array.from({ length: 6 }).map((_, idx) => <SkeletonCard key={idx} />)
+            ) : visible.length === 0 ? (
               <div className="col-span-full gd-course-empty">
                 <strong>{EMPTY_TEXT[semesterFilter]}</strong>
                 <span>Gunakan pilihan Status semester pada kartu untuk mengelola riwayat mata kuliah.</span>

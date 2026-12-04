@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { toast } from "sonner";
 import { useTheme } from "../../hooks/useTheme.js";
 import { ALARM_PRESETS, playAlarm, stopAlarm } from "../../services/alarmSound.js";
 import { clampNumber, loadFocusSettings, saveFocusSettings } from "../../services/focusService.js";
@@ -30,17 +31,18 @@ export default function ProfileSettingsPanel() {
   const [statusMsg, setStatusMsg] = useState("");
   const fileRef = useRef(null);
 
-  const notifySaved = (msg) => {
+  const notifySaved = (msg, silent = false) => {
     setStatusMsg(msg);
+    if (!silent) toast.success(msg);
     window.clearTimeout(notifySaved._t);
     notifySaved._t = window.setTimeout(() => setStatusMsg(""), 3500);
   };
 
-  const updatePref = (patch, msg = "Pengaturan disimpan.") => {
+  const updatePref = (patch, msg = "Pengaturan disimpan.", silent = false) => {
     const next = { ...prefs, ...patch };
     setPrefs(next);
     savePreferences(next);
-    notifySaved(msg);
+    notifySaved(msg, silent);
   };
 
   const updateFocus = (patch) => {
@@ -71,7 +73,8 @@ export default function ProfileSettingsPanel() {
     e.target.value = "";
     if (!file) return;
     if (file.size > 2 * 1024 * 1024) {
-      notifySaved("Ukuran file audio maksimal 2 MB agar dapat disimpan di browser.");
+      toast.error("Ukuran file audio maksimal 2 MB agar dapat disimpan di browser.");
+      notifySaved("Ukuran file audio maksimal 2 MB agar dapat disimpan di browser.", true);
       return;
     }
     const reader = new FileReader();
@@ -194,7 +197,7 @@ export default function ProfileSettingsPanel() {
                   max="100"
                   step="5"
                   value={prefs.alarmVolume}
-                  onChange={(e) => updatePref({ alarmVolume: Number(e.target.value) }, "Volume alarm diperbarui.")}
+                  onChange={(e) => updatePref({ alarmVolume: Number(e.target.value) }, "Volume alarm diperbarui.", true)}
                   className="flex-1 accent-primary-container cursor-pointer"
                 />
                 <button

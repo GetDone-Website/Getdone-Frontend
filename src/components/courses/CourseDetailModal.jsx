@@ -1,5 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { toast } from "sonner";
+import { useConfirm } from "../../context/ConfirmContext.jsx";
 import { useEscapeKey } from "../../hooks/useEscapeKey.js";
 import { taskMatchesCourse } from "../../services/academicData.js";
 import { CONTRACT_ACCEPT, CONTRACT_MAX_BYTES, contractUploadAvailable, deleteContract, downloadContract, uploadContract } from "../../services/courseFileService.js";
@@ -22,19 +24,23 @@ function sortTasks(list) {
 }
 
 function ContractSection({ course, onContractChange }) {
+  const confirm = useConfirm();
   const inputRef = useRef(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const available = contractUploadAvailable(course.id);
   const contract = course.contract;
 
-  const run = async (job) => {
+  const run = async (job, successMsg) => {
     setBusy(true);
     setMessage("");
     try {
       await job();
+      if (successMsg) toast.success(successMsg);
     } catch (error) {
-      setMessage(error.message || "Terjadi kesalahan.");
+      const errMsg = error.message || "Terjadi kesalahan.";
+      setMessage(errMsg);
+      toast.error(errMsg);
     } finally {
       setBusy(false);
     }
@@ -43,16 +49,31 @@ function ContractSection({ course, onContractChange }) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-    if (!/\.(pdf|docx?)$/i.test(file.name)) return setMessage("Format file harus PDF, DOC, atau DOCX.");
-    if (file.size > CONTRACT_MAX_BYTES) return setMessage("Ukuran file maksimal 5 MB.");
-    run(async () => onContractChange(await uploadContract(course.id, file)));
+    if (!/\.(pdf|docx?)$/i.test(file.name)) {
+      const msg = "Format file harus PDF, DOC, atau DOCX.";
+      setMessage(msg);
+      return toast.error(msg);
+    }
+    if (file.size > CONTRACT_MAX_BYTES) {
+      const msg = "Ukuran file maksimal 5 MB.";
+      setMessage(msg);
+      return toast.error(msg);
+    }
+    run(async () => onContractChange(await uploadContract(course.id, file)), "Kontrak kuliah berhasil diunggah.");
   };
-  const remove = () => {
-    if (!window.confirm("Hapus file kontrak kuliah ini?")) return;
+  const remove = async () => {
+    const ok = await confirm({
+      title: "Hapus Kontrak Kuliah?",
+      message: `File "${contract?.name || "kontrak kuliah"}" akan dihapus dari mata kuliah ini.`,
+      confirmText: "Hapus",
+      cancelText: "Batal",
+      variant: "danger",
+    });
+    if (!ok) return;
     run(async () => {
       await deleteContract(course.id);
       onContractChange(null);
-    });
+    }, "Kontrak kuliah berhasil dihapus.");
   };
   const btn = "inline-flex items-center gap-1 px-space-md py-1.5 rounded-lg font-label-md text-label-md transition-colors disabled:opacity-50 disabled:cursor-not-allowed";
 
@@ -70,7 +91,7 @@ function ContractSection({ course, onContractChange }) {
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-space-xs">
-              <button type="button" className={`${btn} bg-primary-container text-on-primary hover:bg-cta-hover`} disabled={busy || !available.ok} onClick={() => run(() => downloadContract(course.id, contract.name))}>
+              <button type="button" className={`${btn} bg-primary-container text-on-primary hover:bg-cta-hover`} disabled={busy || !available.ok} onClick={() => run(() => downloadContract(course.id, contract.name), "Mengunduh kontrak kuliah...")}>
                 <span className="material-symbols-outlined text-[16px]">download</span>Unduh
               </button>
               <button type="button" className={`${btn} bg-surface-container text-on-surface hover:bg-surface-container-high`} disabled={busy || !available.ok} onClick={() => inputRef.current?.click()}>

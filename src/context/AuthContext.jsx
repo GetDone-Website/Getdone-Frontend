@@ -1,4 +1,5 @@
 import { createContext, useCallback, useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
 import { API_ENABLED } from "../services/api.js";
 import * as authService from "../services/authService.js";
 import { readJSON, writeJSON } from "../services/storage.js";
@@ -22,9 +23,16 @@ export function AuthProvider({ children }) {
     return next;
   }, []);
 
+  const loginWithGoogleToken = useCallback(async (token) => {
+    const next = await authService.loginWithGoogleToken(token);
+    setSession(next);
+    return next;
+  }, []);
+
   const logout = useCallback(() => {
     authService.logout();
     setSession(null);
+    toast.info("Anda telah keluar dari akun.");
   }, []);
 
   const updateSessionUser = useCallback((profile) => {
@@ -32,6 +40,7 @@ export function AuthProvider({ children }) {
     const prevAuth = readJSON(STORAGE_KEYS.auth, {}) || {};
     const nextUser = {
       ...prevUser,
+      id: profile.id ?? prevUser.id ?? "",
       fullName: profile.full_name ?? profile.fullName ?? prevUser.fullName,
       nim: profile.nim !== undefined ? (profile.nim || "") : (prevUser.nim || ""),
       email: profile.email ?? prevUser.email,
@@ -42,6 +51,7 @@ export function AuthProvider({ children }) {
     const nextAuth = {
       ...prevAuth,
       isLoggedIn: true,
+      id: nextUser.id,
       fullName: nextUser.fullName,
       email: nextUser.email,
       avatarUrl: nextUser.avatarUrl,
@@ -57,14 +67,15 @@ export function AuthProvider({ children }) {
     const onUnauthorized = () => {
       authService.logout({ skipFlush: true });
       setSession(null);
+      toast.error("Sesi Anda telah berakhir. Silakan masuk kembali.");
     };
     window.addEventListener("getdone:unauthorized", onUnauthorized);
     return () => window.removeEventListener("getdone:unauthorized", onUnauthorized);
   }, []);
 
   const value = useMemo(
-    () => ({ session, isLoggedIn: Boolean(session?.isLoggedIn), login, register, logout, updateSessionUser }),
-    [session, login, register, logout, updateSessionUser],
+    () => ({ session, isLoggedIn: Boolean(session?.isLoggedIn), login, register, loginWithGoogleToken, logout, updateSessionUser }),
+    [session, login, register, loginWithGoogleToken, logout, updateSessionUser],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

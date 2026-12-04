@@ -1,8 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
+import { toast } from "sonner";
 import { useAuth } from "../hooks/useAuth.js";
-import { API_ENABLED } from "../services/api.js";
-import { hydrateFromServer } from "../services/remoteSync.js";
 import ThemeToggle from "../components/common/ThemeToggle.jsx";
 import NotificationBell from "../components/common/NotificationBell.jsx";
 import { useGoogleSync } from "../hooks/useGoogleSync.js";
@@ -31,22 +30,15 @@ export default function DashboardLayout() {
   const { pathname } = useLocation();
   usePageMeta({ bodyClass: "app-page" });
 
-  // Backend aktif: tarik data server sebelum halaman dirender.
-  const [ready, setReady] = useState(!API_ENABLED);
-  const [loadError, setLoadError] = useState("");
   const [syncError, setSyncError] = useState("");
   useEffect(() => {
-    if (!API_ENABLED) return undefined;
-    let cancelled = false;
-    hydrateFromServer()
-      .then(() => !cancelled && setReady(true))
-      .catch((error) => !cancelled && setLoadError(error.message));
-    const onSyncError = (e) => setSyncError(e.detail || "Perubahan terakhir belum tersimpan ke server.");
-    window.addEventListener("getdone:sync-error", onSyncError);
-    return () => {
-      cancelled = true;
-      window.removeEventListener("getdone:sync-error", onSyncError);
+    const onSyncError = (e) => {
+      const msg = e.detail || "Perubahan terakhir belum tersimpan ke server.";
+      setSyncError(msg);
+      toast.error(`${msg} Data tetap tersimpan di browser ini.`);
     };
+    window.addEventListener("getdone:sync-error", onSyncError);
+    return () => window.removeEventListener("getdone:sync-error", onSyncError);
   }, []);
 
   // Desktop sidebar collapse (persisted) & mobile drawer open state
@@ -206,20 +198,7 @@ export default function DashboardLayout() {
           </button>
         </header>
 
-        {!ready ? (
-          <main className="pt-16 px-margin py-gutter min-h-screen" role="status" aria-live="polite">
-            <p className="font-body-md text-body-md text-text-muted mt-space-xl">
-              {loadError ? `Gagal memuat data: ${loadError}` : "Memuat data akun…"}
-            </p>
-            {loadError && (
-              <button type="button" className="gd-control-primary mt-space-md" onClick={() => window.location.reload()}>
-                Coba lagi
-              </button>
-            )}
-          </main>
-        ) : (
-          <Outlet />
-        )}
+        <Outlet />
 
         {syncError && (
           <div className="fixed bottom-4 right-4 z-50 max-w-sm bg-error-container text-on-error-container rounded-xl shadow-lg p-space-md font-label-md text-label-md flex items-start gap-space-sm" role="alert">

@@ -14,6 +14,8 @@ export default function AudioPlayerBar({ compact = false }) {
     ytPlaying,
     ytCurrentTime,
     ytDuration,
+    ytMuted,
+    autoplayBlocked,
     ytTrackInfo,
     ytPlaylistIds,
     ytPlaylistIndex,
@@ -21,6 +23,8 @@ export default function AudioPlayerBar({ compact = false }) {
     isPlaylist,
     toggleYtPlay,
     seekYt,
+    toggleYtMute,
+    resumeAutoplay,
     skipPrevTrack,
     skipNextTrack,
     playTrackAt,
@@ -36,6 +40,16 @@ export default function AudioPlayerBar({ compact = false }) {
 
   return (
     <div className={`rounded-xl bg-surface-container-low border border-border-subtle ${compact ? "p-2.5" : "p-3 mt-2"} flex flex-col gap-2`}>
+      {autoplayBlocked && (
+        <button
+          type="button"
+          onClick={resumeAutoplay}
+          className="w-full px-2.5 py-1.5 rounded-lg bg-primary-container text-on-primary text-xs font-semibold flex items-center justify-center gap-1.5 shadow-sm hover:bg-cta-hover transition-colors"
+        >
+          <span className="material-symbols-outlined text-[16px]">play_circle</span>
+          <span>Lanjutkan musik terakhir</span>
+        </button>
+      )}
       {/* Info lagu + tombol Queue */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 min-w-0">
@@ -61,6 +75,16 @@ export default function AudioPlayerBar({ compact = false }) {
         </div>
 
         <div className="flex items-center gap-1 flex-shrink-0">
+          <button
+            type="button"
+            onClick={toggleYtMute}
+            title={ytMuted ? "Bunyikan audio" : "Bisukan audio"}
+            className="p-1.5 rounded-lg hover:bg-surface-container-high text-on-surface transition-colors flex items-center"
+          >
+            <span className="material-symbols-outlined text-[17px]">
+              {ytMuted ? "volume_off" : "volume_up"}
+            </span>
+          </button>
           {isPlaylist && (
             <button
               type="button"

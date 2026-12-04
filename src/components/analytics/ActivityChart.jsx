@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { toast } from "sonner";
 import { useEscapeKey } from "../../hooks/useEscapeKey.js";
 import { buildExportData, exportFileName, toCsv, toJson } from "../../services/activityExport.js";
 import { buildWeek, formatMinutes, niceMax } from "../../services/activityStats.js";
@@ -41,6 +42,7 @@ export default function ActivityChart({ sessions, tasks }) {
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     setMenuOpen(false);
+    toast.success(`Laporan aktivitas mingguan (${kind.toUpperCase()}) berhasil diunduh.`);
   };
 
   const weeks = useMemo(() => {

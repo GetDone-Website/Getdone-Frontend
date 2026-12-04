@@ -1,10 +1,15 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo } from "react";
 import { useSearchParams } from "react-router-dom";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import ActivityChart from "../components/analytics/ActivityChart.jsx";
 import PomodoroTimer from "../components/analytics/PomodoroTimer.jsx";
+import { SkeletonCard, SkeletonChart } from "../components/common/Skeleton.jsx";
+import { useCourses } from "../hooks/useCourses.js";
 import { usePageMeta } from "../hooks/usePageMeta.js";
-import { loadTasks } from "../services/taskService.js";
-import { loadCourses } from "../services/courseService.js";
+import { useTasks } from "../hooks/useTasks.js";
+import { API_ENABLED } from "../services/api.js";
+import { QUERY_KEYS } from "../services/queryClient.js";
+import { fetchAnalyticsFromServer } from "../services/remoteSync.js";
 import { readJSON } from "../services/storage.js";
 import { STORAGE_KEYS } from "../utils/constants.js";
 
@@ -14,15 +19,27 @@ const minutesToLabel = (m) => m >= 60 ? `${Math.floor(m / 60)}j ${m % 60}m` : `$
 export default function AnalyticsPage() {
   usePageMeta({ title: "Analytics & Timer | GetDone" });
   const [searchParams] = useSearchParams();
-  const [tasks, setTasks] = useState(loadTasks);
-  const [courses, setCourses] = useState(loadCourses);
-  const [sessions, setSessions] = useState(loadFocus);
+  const queryClient = useQueryClient();
+  const { tasks, isLoading: tasksLoading } = useTasks();
+  const { courses, isLoading: coursesLoading } = useCourses();
+  const { data: sessions = [], isLoading: analyticsLoading } = useQuery({
+    queryKey: QUERY_KEYS.analytics,
+    queryFn: fetchAnalyticsFromServer,
+    initialData: API_ENABLED ? undefined : loadFocus,
+  });
+  const isLoading = analyticsLoading || tasksLoading || coursesLoading;
 
   useEffect(() => {
-    const refresh = () => { setTasks(loadTasks()); setCourses(loadCourses()); setSessions(loadFocus()); };
-    for (const key of ["getdone:tasks-changed", "getdone:courses-changed", "getdone:focus-changed"]) window.addEventListener(key, refresh);
-    return () => { for (const key of ["getdone:tasks-changed", "getdone:courses-changed", "getdone:focus-changed"]) window.removeEventListener(key, refresh); };
-  }, []);
+    const refreshFocus = () => {
+      if (API_ENABLED) {
+        queryClient.invalidateQueries({ queryKey: QUERY_KEYS.analytics });
+      } else {
+        queryClient.setQueryData(QUERY_KEYS.analytics, loadFocus());
+      }
+    };
+    window.addEventListener("getdone:focus-changed", refreshFocus);
+    return () => window.removeEventListener("getdone:focus-changed", refreshFocus);
+  }, [queryClient]);
 
   const metrics = useMemo(() => {
     const completed = tasks.filter((t) => t.status === "done").length;
@@ -62,15 +79,17 @@ export default function AnalyticsPage() {
           </div>
           <div className="lg:col-span-7 flex flex-col gap-space-lg">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-space-md">
-              {[
-                { title: "Waktu Fokus", value: minutesToLabel(metrics.minutes), subtitle: `${metrics.sessions} sesi selesai`, icon: "schedule" },
-                { title: "Fokus 7 Hari", value: minutesToLabel(metrics.weekMinutes), subtitle: "Total pekan terakhir", icon: "calendar_month" },
-                { title: "Tugas Selesai", value: `${metrics.completed}/${metrics.total}`, subtitle: `${metrics.rate}% progres`, icon: "task_alt" },
-              ].map((stat) => <div key={stat.title} className="bg-surface-clean p-space-md rounded-xl shadow-sm">
-                <div className="flex justify-between items-center font-label-sm text-label-sm text-text-muted uppercase">{stat.title}<span className="material-symbols-outlined text-primary">{stat.icon}</span></div>
-                <div className="font-headline-md text-headline-md text-on-surface font-bold mt-space-sm">{stat.value}</div>
-                <div className="font-body-sm text-body-sm text-text-muted mt-space-xs">{stat.subtitle}</div>
-              </div>)}
+              {isLoading
+                ? Array.from({ length: 3 }).map((_, idx) => <SkeletonCard key={idx} />)
+                : [
+                    { title: "Waktu Fokus", value: minutesToLabel(metrics.minutes), subtitle: `${metrics.sessions} sesi selesai`, icon: "schedule" },
+                    { title: "Fokus 7 Hari", value: minutesToLabel(metrics.weekMinutes), subtitle: "Total pekan terakhir", icon: "calendar_month" },
+                    { title: "Tugas Selesai", value: `${metrics.completed}/${metrics.total}`, subtitle: `${metrics.rate}% progres`, icon: "task_alt" },
+                  ].map((stat) => <div key={stat.title} className="bg-surface-clean p-space-md rounded-xl shadow-sm">
+                    <div className="flex justify-between items-center font-label-sm text-label-sm text-text-muted uppercase">{stat.title}<span className="material-symbols-outlined text-primary">{stat.icon}</span></div>
+                    <div className="font-headline-md text-headline-md text-on-surface font-bold mt-space-sm">{stat.value}</div>
+                    <div className="font-body-sm text-body-sm text-text-muted mt-space-xs">{stat.subtitle}</div>
+                  </div>)}
             </div>
             <div className="bg-surface-clean rounded-xl p-space-md shadow-sm flex items-center gap-space-md">
               <span className="material-symbols-outlined text-primary text-[28px]">tips_and_updates</span>
@@ -78,7 +97,7 @@ export default function AnalyticsPage() {
             </div>
           </div>
         </div>
-        <ActivityChart sessions={sessions} tasks={tasks} />
+        {isLoading ? <SkeletonChart /> : <ActivityChart sessions={sessions} tasks={tasks} />}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-gutter items-start">
           <section className="bg-surface-clean rounded-xl shadow-sm p-space-lg">
             <h2 className="font-headline-sm text-headline-sm font-bold text-on-surface">Beban Tugas per Mata Kuliah</h2>

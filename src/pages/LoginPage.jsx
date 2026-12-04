@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
+import { toast } from "sonner";
+import GoogleAuthButton from "../components/common/GoogleAuthButton.jsx";
 import ThemeToggle from "../components/common/ThemeToggle.jsx";
 import { useAuth } from "../hooks/useAuth.js";
 import { usePageMeta } from "../hooks/usePageMeta.js";
@@ -35,9 +37,11 @@ export default function LoginPage() {
     setErrorMessage("");
     try {
       await login({ email: form.email, password: form.password });
+      toast.success("Selamat datang kembali!");
       navigate(location.state?.from || "/dashboard");
     } catch (error) {
       setErrorMessage(error.message);
+      toast.error(error.message || "Gagal masuk ke akun.");
     } finally {
       setSubmitting(false);
     }
@@ -159,6 +163,14 @@ export default function LoginPage() {
                         <h2 className="font-headline-md text-headline-md text-on-surface font-bold" id="form-heading">Selamat datang kembali</h2>
                         <p className="mt-1 font-body-sm text-body-sm text-text-muted" id="form-subheading">Gunakan kredensial kampus untuk mengakses dasbor akademik Anda.</p>
                       </div>
+                      <div className="mb-5">
+                        <GoogleAuthButton />
+                        <div className="relative flex py-3.5 items-center">
+                          <div className="flex-grow border-t border-border-subtle"></div>
+                          <span className="flex-shrink mx-3 text-label-sm text-text-muted uppercase tracking-wider">atau masuk dengan email</span>
+                          <div className="flex-grow border-t border-border-subtle"></div>
+                        </div>
+                      </div>
                       {errorMessage && (
                         <div className="mb-4 p-3 rounded-xl bg-error-container/20 text-error font-body-sm text-body-sm border border-error/30" role="alert">
                           {errorMessage}
@@ -177,9 +189,14 @@ export default function LoginPage() {
                           </div>
                         </div>
                         <div className="space-y-1.5">
-                          <label className="block font-label-md text-label-md text-on-surface" htmlFor="password">
-                            Kata Sandi
-                          </label>
+                          <div className="flex items-center justify-between gap-2">
+                            <label className="block font-label-md text-label-md text-on-surface" htmlFor="password">
+                              Kata Sandi
+                            </label>
+                            <Link to="/forgot-password" className="font-label-sm text-label-sm text-primary hover:underline font-semibold">
+                              Lupa password?
+                            </Link>
+                          </div>
                           <div className="relative">
                             <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 text-text-muted pointer-events-none">
                               <span className="material-symbols-outlined text-xl">key</span>

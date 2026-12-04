@@ -82,6 +82,29 @@ async function finishRemoteAuth(payload) {
   return getSession();
 }
 
+export function getGoogleLoginUrl() {
+  return `${api.defaults.baseURL}/auth/google/redirect`;
+}
+
+export async function loginWithGoogleToken(token) {
+  return finishRemoteAuth({ access_token: token });
+}
+
+export async function requestPasswordReset(email) {
+  const res = await api.post("/auth/forgot-password", { email: (email || "").trim() });
+  return res.data?.message || "Jika email terdaftar, tautan reset kata sandi telah dikirim.";
+}
+
+export async function resetPassword({ token, email, password, passwordConfirmation }) {
+  const res = await api.post("/auth/reset-password", {
+    token,
+    email: (email || "").trim(),
+    password,
+    password_confirmation: passwordConfirmation,
+  });
+  return res.data?.message || "Kata sandi berhasil diperbarui.";
+}
+
 export async function registerRemote({ fullName, nim = "", email, password, university = "" }) {
   const body = {
     full_name: (fullName || "").trim(),

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { toast } from "sonner";
 import { eventTimeLabel, groupByDate } from "../../services/googleEvents.js";
 import { getGoogleStatus, importGoogleEvents, listGoogleEvents } from "../../services/googleService.js";
 
@@ -37,9 +38,12 @@ export default function GoogleImportModal({ initialMonth, onClose }) {
       const r = await importGoogleEvents(ids);
       setEvents((list) => list.map((e) => (picked.has(e.id) ? { ...e, imported: true } : e)));
       setPicked(new Set());
-      setState({ loading: false, error: "", info: `${r.created.length} tugas diimpor${r.skipped ? `, ${r.skipped} dilewati` : ""}.` });
+      const infoMsg = `${r.created.length} tugas diimpor${r.skipped ? `, ${r.skipped} dilewati` : ""}.`;
+      setState({ loading: false, error: "", info: infoMsg });
+      toast.success(infoMsg);
     } catch (e) {
       setState({ loading: false, error: e.message, info: "" });
+      toast.error(e.message || "Gagal mengimpor jadwal Google Calendar.");
     }
   };
 
