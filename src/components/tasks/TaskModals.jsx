@@ -108,57 +108,143 @@ export function CreateTaskModal({ open, onClose, onCreate, courseOptions, defaul
   );
 }
 
-/** `task` = tugas yang sedang diedit, atau null bila modal tertutup. */
 export function EditTaskModal({ task, courseName, onClose, onSave }) {
-  // Simpan salinan terakhir supaya isi tidak hilang saat animasi keluar berjalan.
   const [last, setLast] = useState(task);
+
   if (task && task !== last) setLast(task);
+
   const current = task || last;
+
   return (
-    <ModalShell open={Boolean(task)} onClose={onClose} id="edit-backdrop" containerId="edit-container" title="Edit Tugas">
-      {current && <EditForm key={current.id} task={current} courseName={courseName} onClose={onClose} onSave={onSave} />}
+    <ModalShell
+      open={Boolean(task)}
+      onClose={onClose}
+      id="edit-backdrop"
+      containerId="edit-container"
+      title="Edit Tugas"
+    >
+      {current && (
+        <EditForm
+          key={current.id}
+          task={current}
+          courseName={courseName}
+          onClose={onClose}
+          onSave={onSave}
+        />
+      )}
     </ModalShell>
   );
 }
 
+
 function EditForm({ task, courseName, onClose, onSave }) {
+  const [title, setTitle] = useState(task.title || "");
   const [desc, setDesc] = useState(task.desc || "");
   const [status, setStatus] = useState(task.status);
   const [error, setError] = useState("");
+
   const disabledInput = `${INPUT} placeholder-text-muted opacity-60 cursor-not-allowed`;
 
   const submit = (e) => {
     e.preventDefault();
-    if (!STATUS_KEYS.includes(status)) return setError("Perubahan status tidak diizinkan.");
-    // Judul & mata kuliah tidak diubah.
-    onSave(task.id, { desc: desc.trim().slice(0, 500), status });
+
+    const cleanTitle = title.trim();
+
+    if (cleanTitle.length < 3) {
+      return setError("Judul tugas minimal 3 karakter.");
+    }
+
+    if (cleanTitle.length > 120) {
+      return setError("Judul tugas maksimal 120 karakter.");
+    }
+
+    if (!STATUS_KEYS.includes(status)) {
+      return setError("Perubahan status tidak diizinkan.");
+    }
+
+    onSave(task.id, {
+      title: cleanTitle,
+      desc: desc.trim().slice(0, 500),
+      status,
+    });
   };
 
   return (
     <form className="flex flex-col gap-space-md" id="edit-form" noValidate onSubmit={submit}>
       <div className="flex flex-col gap-space-xs">
-        <label className={LABEL} htmlFor="e-title">Judul Tugas (tidak dapat diubah)</label>
-        <input className={disabledInput} disabled id="e-title" type="text" value={task.title} readOnly />
+        <label className={LABEL} htmlFor="e-title">Judul Tugas</label>
+        <input
+          className={`${INPUT} placeholder-text-muted`}
+          id="e-title"
+          maxLength={120}
+          placeholder="Masukkan judul tugas..."
+          required
+          type="text"
+          value={title}
+          onChange={(e) => setTitle(e.target.value)}
+        />
       </div>
+
       <div className="flex flex-col gap-space-xs">
         <label className={LABEL} htmlFor="e-matkul">Mata Kuliah (tidak dapat diubah)</label>
-        <input className={disabledInput} disabled id="e-matkul" type="text" value={courseName} readOnly />
+        <input
+          className={disabledInput}
+          disabled
+          id="e-matkul"
+          type="text"
+          value={courseName}
+          readOnly
+        />
       </div>
+
       <div className="flex flex-col gap-space-xs">
         <label className={LABEL} htmlFor="e-desc">Deskripsi</label>
-        <textarea className={`${INPUT} placeholder-text-muted`} id="e-desc" maxLength={500} placeholder="Tambahkan catatan atau detail tugas..." rows={3} value={desc} onChange={(e) => setDesc(e.target.value)}></textarea>
+        <textarea
+          className={`${INPUT} placeholder-text-muted`}
+          id="e-desc"
+          maxLength={500}
+          placeholder="Tambahkan catatan atau detail tugas..."
+          rows={3}
+          value={desc}
+          onChange={(e) => setDesc(e.target.value)}
+        />
       </div>
+
       <div className="flex flex-col gap-space-xs">
         <label className={LABEL} htmlFor="e-status">Status</label>
-        <select className={INPUT} id="e-status" value={status} onChange={(e) => setStatus(e.target.value)}>
-          {STATUS_KEYS.map((key) => <option key={key} value={key}>{STATUS[key]}</option>)}
+        <select
+          className={INPUT}
+          id="e-status"
+          value={status}
+          onChange={(e) => setStatus(e.target.value)}
+        >
+          {STATUS_KEYS.map((key) => (
+            <option key={key} value={key}>{STATUS[key]}</option>
+          ))}
         </select>
       </div>
-      <p className="text-text-muted font-label-sm text-label-sm" id="e-hint">Status dapat diperbarui langsung melalui pilihan status pada kartu atau tabel.</p>
-      <p className="text-state-urgent font-label-md text-label-md" id="e-error" role="alert">{error}</p>
+
+      <p className="text-text-muted font-label-sm text-label-sm" id="e-hint">
+        Status dapat diperbarui langsung melalui pilihan status pada kartu atau tabel.
+      </p>
+
+      <p className="text-state-urgent font-label-md text-label-md" id="e-error" role="alert">
+        {error}
+      </p>
+
       <div className="flex items-center justify-end gap-space-md pt-space-sm">
-        <button className="px-space-md py-space-sm rounded-xl font-label-lg text-label-lg text-tertiary hover:bg-surface-muted transition-colors" type="button" onClick={onClose}>Batal</button>
-        <button className="bg-primary-container hover:bg-cta-hover text-on-primary font-label-lg text-label-lg px-space-lg py-space-sm rounded-xl shadow-sm transition-all duration-150 flex items-center gap-space-xs" type="submit">
+        <button
+          className="px-space-md py-space-sm rounded-xl font-label-lg text-label-lg text-tertiary hover:bg-surface-muted transition-colors"
+          type="button"
+          onClick={onClose}
+        >
+          Batal
+        </button>
+
+        <button
+          className="bg-primary-container hover:bg-cta-hover text-on-primary font-label-lg text-label-lg px-space-lg py-space-sm rounded-xl shadow-sm transition-all duration-150 flex items-center gap-space-xs"
+          type="submit"
+        >
           <span className="material-symbols-outlined text-[18px]">save</span>
           Simpan Perubahan
         </button>
