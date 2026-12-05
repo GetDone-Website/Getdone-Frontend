@@ -1,6 +1,6 @@
 import api, { API_ENABLED, getToken, unwrap } from "./api.js";
 import { courseFromApi, courseToApi, taskFromApi, taskToApi } from "./mappers.js";
-import { queryClient } from "./queryClient.js";
+import { QUERY_KEYS, queryClient } from "./queryClient.js";
 import { readJSON, writeJSON } from "./storage.js";
 import { STORAGE_KEYS } from "../utils/constants.js";
 
@@ -69,12 +69,18 @@ export function syncCollection(name, nextList) {
         snap.set(id, json);
       }
     }
+    let deletedAny = false;
     for (const id of [...snap.keys()]) {
       if (!stillCurrent()) return;
       if (nextIds.has(id)) continue;
       await api.delete(`${res.path}/${serverId(id)}`);
       if (!stillCurrent()) return;
       snap.delete(id);
+      deletedAny = true;
+    }
+    if (name === "tasks" && deletedAny) {
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.trashedTasks });
+      queryClient.invalidateQueries({ queryKey: QUERY_KEYS.completedTasks });
     }
   });
 }
@@ -191,5 +197,125 @@ export async function refreshTasksFromServer() {
   const list = await fetchTasksFromServer();
   queryClient.setQueryData(["tasks"], list);
   window.dispatchEvent(new CustomEvent("getdone:tasks-changed"));
+  return true;
+}
+
+const readLocalTrash = () => {
+  const rows = readJSON(STORAGE_KEYS.trashedTasks, []);
+  return Array.isArray(rows) ? rows : [];
+};
+const writeLocalTrash = (rows) => writeJSON(STORAGE_KEYS.trashedTasks, rows);
+
+export function archiveTasksLocally(items) {
+  if (!Array.isArray(items) || items.length === 0) return [];
+  const now = new Date().toISOString();
+  const existing = readLocalTrash();
+  const incomingIds = new Set(items.map((t) => String(t.id)));
+  const stamped = items.map((t) => ({ ...t, deletedAt: t.deletedAt || now }));
+  const next = [...stamped, ...existing.filter((t) => !incomingIds.has(String(t.id)))];
+  writeLocalTrash(next);
+  queryClient.setQueryData(QUERY_KEYS.trashedTasks, next);
+  return next;
+}
+
+export async function fetchCompletedTasksFromServer() {
+  if (!enabled()) {
+    const local = readJSON(STORAGE_KEYS.tasks, []) || [];
+    return local.filter((t) => t.status === "done").sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0));
+  }
+  await flushSync();
+  return unwrap(await api.get("/tasks/completed")).map(taskFromApi);
+}
+
+export async function fetchTrashedTasksFromServer() {
+  if (!enabled()) return readLocalTrash();
+  await flushSync();
+  return unwrap(await api.get("/tasks/trashed")).map(taskFromApi);
+}
+
+export async function bulkDeleteTasksOnServer(ids) {
+  const idSet = new Set((ids || []).map(String));
+  const prev = queryClient.getQueryData(QUERY_KEYS.tasks) ?? (readJSON(STORAGE_KEYS.tasks, []) || []);
+  const targets = prev.filter((t) => idSet.has(String(t.id)));
+  if (targets.length === 0) return { deletedCount: 0, nextTasks: prev };
+
+  if (!enabled()) {
+    const next = prev.filter((t) => !idSet.has(String(t.id)));
+    archiveTasksLocally(targets);
+    writeJSON(STORAGE_KEYS.tasks, next);
+    queryClient.setQueryData(QUERY_KEYS.tasks, next);
+    queryClient.setQueryData(QUERY_KEYS.completedTasks, next.filter((t) => t.status === "done"));
+    window.dispatchEvent(new CustomEvent("getdone:tasks-changed"));
+    return { deletedCount: targets.length, nextTasks: next };
+  }
+
+  await flushSync();
+  const resolvedIds = [...new Set(targets.map((t) => serverId(t.id)))];
+  await api.post("/tasks/bulk-delete", { ids: resolvedIds });
+
+  const snap = snapshots.tasks;
+  for (const t of targets) {
+    snap.delete(String(t.id));
+    snap.delete(String(serverId(t.id)));
+  }
+  const current = queryClient.getQueryData(QUERY_KEYS.tasks) ?? (readJSON(STORAGE_KEYS.tasks, []) || []);
+  const next = current.filter((t) => !idSet.has(String(t.id)));
+  writeJSON(STORAGE_KEYS.tasks, next);
+  queryClient.setQueryData(QUERY_KEYS.tasks, next);
+  queryClient.invalidateQueries({ queryKey: QUERY_KEYS.trashedTasks });
+  queryClient.invalidateQueries({ queryKey: QUERY_KEYS.completedTasks });
+  window.dispatchEvent(new CustomEvent("getdone:tasks-changed"));
+  return { deletedCount: targets.length, nextTasks: next };
+}
+
+export async function restoreTaskOnServer(id) {
+  const strId = String(id);
+  if (!enabled()) {
+    const trash = readLocalTrash();
+    const target = trash.find((t) => String(t.id) === strId);
+    if (!target) throw new Error("Tugas tidak ditemukan di Sampah.");
+    const { deletedAt, ...restored } = target; // eslint-disable-line no-unused-vars
+    const nextTrash = trash.filter((t) => String(t.id) !== strId);
+    writeLocalTrash(nextTrash);
+    const prevTasks = queryClient.getQueryData(QUERY_KEYS.tasks) ?? (readJSON(STORAGE_KEYS.tasks, []) || []);
+    const next = prevTasks.some((t) => String(t.id) === strId) ? prevTasks : [...prevTasks, restored];
+    writeJSON(STORAGE_KEYS.tasks, next);
+    queryClient.setQueryData(QUERY_KEYS.tasks, next);
+    queryClient.setQueryData(QUERY_KEYS.trashedTasks, nextTrash);
+    queryClient.setQueryData(QUERY_KEYS.completedTasks, next.filter((t) => t.status === "done"));
+    window.dispatchEvent(new CustomEvent("getdone:tasks-changed"));
+    return restored;
+  }
+
+  await flushSync();
+  const row = unwrap(await api.post(`/tasks/${encodeURIComponent(strId)}/restore`));
+  const item = taskFromApi(row);
+  const itemId = String(item.id);
+  snapshots.tasks.set(itemId, JSON.stringify(taskToApi(item, serverId)));
+
+  const current = queryClient.getQueryData(QUERY_KEYS.tasks) ?? (readJSON(STORAGE_KEYS.tasks, []) || []);
+  const withoutDup = current.filter((t) => String(t.id) !== itemId && String(serverId(t.id)) !== itemId);
+  const next = [...withoutDup, item];
+  writeJSON(STORAGE_KEYS.tasks, next);
+  queryClient.setQueryData(QUERY_KEYS.tasks, next);
+  queryClient.setQueryData(QUERY_KEYS.trashedTasks, (old = []) => old.filter((t) => String(t.id) !== itemId));
+  queryClient.invalidateQueries({ queryKey: QUERY_KEYS.trashedTasks });
+  queryClient.invalidateQueries({ queryKey: QUERY_KEYS.completedTasks });
+  window.dispatchEvent(new CustomEvent("getdone:tasks-changed"));
+  return item;
+}
+
+export async function forceDeleteTaskOnServer(id) {
+  const strId = String(id);
+  if (!enabled()) {
+    const nextTrash = readLocalTrash().filter((t) => String(t.id) !== strId);
+    writeLocalTrash(nextTrash);
+    queryClient.setQueryData(QUERY_KEYS.trashedTasks, nextTrash);
+    return true;
+  }
+  await flushSync();
+  await api.delete(`/tasks/${encodeURIComponent(strId)}/force`);
+  queryClient.setQueryData(QUERY_KEYS.trashedTasks, (old = []) => old.filter((t) => String(t.id) !== strId));
+  queryClient.invalidateQueries({ queryKey: QUERY_KEYS.trashedTasks });
   return true;
 }

@@ -81,5 +81,8 @@ export function taskFromApi(row) {
     desc: row.description || "",
     status: row.status === "completed" ? "done" : row.status,
     ...(row.completed_at ? { doneAt: new Date(row.completed_at).getTime() } : {}),
+    ...(row.created_at ? { createdAt: row.created_at } : {}),
+    ...(row.updated_at ? { updatedAt: row.updated_at } : {}),
+    ...(row.deleted_at ? { deletedAt: row.deleted_at } : {}),
   };
 }

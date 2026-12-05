@@ -231,11 +231,25 @@ export function PomodoroProvider({ children }) {
   }, []);
 
   // ── Task ──
-  const [tasks] = useState(loadTasks);
+  const [tasks, setTasks] = useState(loadTasks);
+  useEffect(() => {
+    const syncTasks = () => setTasks(loadTasks());
+    window.addEventListener("getdone:tasks-changed", syncTasks);
+    window.addEventListener("storage", syncTasks);
+    return () => {
+      window.removeEventListener("getdone:tasks-changed", syncTasks);
+      window.removeEventListener("storage", syncTasks);
+    };
+  }, []);
   const inProgress = tasks.filter((t) => t.status === "in_progress");
   const [selectedTaskId, setSelectedTaskId] = useState(initialRuntime.selectedTaskId);
   const [taskTouched, setTaskTouched] = useState(false);
-  const selectedTask = inProgress.find((t) => String(t.id) === selectedTaskId);
+  const selectedTask = tasks.find((t) => String(t.id) === String(selectedTaskId));
+  const focusOnTask = useCallback((taskId) => {
+    setTasks(loadTasks());
+    setTaskTouched(false);
+    setSelectedTaskId(taskId ? String(taskId) : "");
+  }, []);
 
   // ── YouTube Audio (YT.Player API + persistensi refresh per akun) ──
   const [initialAudio] = useState(() => readInitialAudio(userScopeKey));
@@ -1156,6 +1170,7 @@ export function PomodoroProvider({ children }) {
     setDraftField,
     setSelectedTaskId,
     setTaskTouched,
+    focusOnTask,
     setYtUrl,
     start,
     pause,

@@ -20,6 +20,7 @@ export default function PomodoroTimer({ initialTaskId = "" }) {
     completed,
     stateLabel,
     message,
+    tasks,
     inProgress,
     selectedTaskId,
     taskTouched,
@@ -60,11 +61,11 @@ export default function PomodoroTimer({ initialTaskId = "" }) {
     if (
       initialTaskId &&
       !taskTouched &&
-      inProgress.some((t) => String(t.id) === String(initialTaskId))
+      tasks.some((t) => String(t.id) === String(initialTaskId))
     ) {
       setSelectedTaskId(String(initialTaskId));
     }
-  }, [initialTaskId, taskTouched, inProgress, setSelectedTaskId]);
+  }, [initialTaskId, taskTouched, tasks, setSelectedTaskId]);
 
   const taskNote = selectedTask
     ? `Sesi fokus akan dicatat untuk: ${selectedTask.title}`
@@ -361,6 +362,9 @@ export default function PomodoroTimer({ initialTaskId = "" }) {
                   }}
                 >
                   <option value="">Pilih tugas In Progress</option>
+                  {selectedTask && !inProgress.some((t) => String(t.id) === String(selectedTask.id)) && (
+                    <option value={String(selectedTask.id)}>{`${selectedTask.title} — ${courseLabel(selectedTask.course)}`}</option>
+                  )}
                   {inProgress.map((t) => (
                     <option key={t.id} value={String(t.id)}>{`${t.title} — ${courseLabel(t.course)}`}</option>
                   ))}

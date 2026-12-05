@@ -22,6 +22,7 @@ export const STORAGE_KEYS = {
   sidebarHidden: "getdoneSidebarHidden",
   courses: "getdone_courses_v1",
   tasks: "getdone_tasks_v1",
+  trashedTasks: "getdone_trashed_tasks_v1",
   focusSettings: "getdoneFocusSettings",
   focusSettingsHidden: "getdoneFocusSettingsHidden",
   pomodoroRuntime: "getdonePomodoroRuntime",

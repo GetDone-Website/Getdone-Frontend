@@ -14,6 +14,8 @@ export const QUERY_KEYS = {
   me: ["users", "me"],
   courses: ["courses"],
   tasks: ["tasks"],
+  completedTasks: ["tasks", "completed"],
+  trashedTasks: ["tasks", "trashed"],
   schedules: ["schedules"],
   analytics: ["analytics"],
   googleStatus: ["google", "status"],
