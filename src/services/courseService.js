@@ -153,7 +153,7 @@ export function buildCourseFromForm(form, existing) {
       id: String(Date.now()), name: f.name,
       code: f.code || "MK" + String(existing.length + 1).padStart(3, "0"),
       sks: f.sks, desc: f.desc, vision: f.vision, mission: f.mission, contract: null,
-      lecturer: f.lecturer, img: "", day: f.day, time: f.time,
+      lecturer: f.lecturer || "Belum ditentukan", img: "", day: f.day, time: f.time,
       room: f.room, active: 0, progress: 0, accent: ACCENTS[existing.length % ACCENTS.length],
       semesterStatus: "current", resultStatus: "",
     },

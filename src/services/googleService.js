@@ -15,6 +15,9 @@ const wrap = async (call) => {
 export const googleAvailable = () => API_ENABLED && Boolean(getToken());
 export const getGoogleStatus = () => wrap(async () => unwrap(await api.get("/google/status")));
 export const getGoogleAuthUrl = () => wrap(async () => unwrap(await api.post("/google/auth-url")).url);
+export const setCourseScheduleSync = (enabled) => wrap(async () =>
+  unwrap(await api.put("/google/course-schedule-sync", { enabled })),
+);
 export const listGoogleEvents = (from, to) => wrap(async () => unwrap(await api.get("/google/events", { params: { from: from.toISOString(), to: to.toISOString() } })));
 export const importGoogleEvents = (ids) => wrap(async () => {
   const data = unwrap(await api.post("/google/import", { event_ids: ids }));
@@ -22,6 +25,20 @@ export const importGoogleEvents = (ids) => wrap(async () => {
   return data;
 });
 export const disconnectGoogle = (removeEvents) => wrap(async () => { await api.delete("/google/connection", { params: { remove_events: removeEvents ? 1 : 0 } }); });
+
+export async function syncCourseSchedules() {
+  let total = { pushed: 0, failed: 0, remaining: 0 };
+  for (let i = 0; i < 20; i += 1) {
+    const result = await wrap(async () => unwrap(await api.post("/google/course-schedules/sync")));
+    total = {
+      pushed: total.pushed + (result.pushed || 0),
+      failed: total.failed + (result.failed || 0),
+      remaining: result.remaining || 0,
+    };
+    if (!total.remaining || !result.pushed) break;
+  }
+  return total;
+}
 
 let running = null;
 /** Satu sinkronisasi penuh: ulangi selama masih ada tugas tertunda dan kemajuan terjadi. Pemanggilan bersamaan dibagi satu proses. */

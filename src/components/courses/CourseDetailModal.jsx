@@ -130,7 +130,7 @@ export default function CourseDetailModal({ course, tasks, courses, onClose, onE
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-on-surface/40 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/35 backdrop-blur-sm p-4 dark:bg-black/55"
       id="course-detail-modal" role="dialog" aria-modal="true" aria-labelledby="course-detail-title"
       onClick={(e) => e.target === e.currentTarget && onClose()}
     >

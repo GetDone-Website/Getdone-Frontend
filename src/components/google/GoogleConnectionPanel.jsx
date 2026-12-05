@@ -74,7 +74,7 @@ export default function GoogleConnectionPanel() {
       <h3 id="google-heading" className="font-headline-sm text-headline-sm text-on-surface flex items-center gap-2">
         <span className="material-symbols-outlined">event_repeat</span> Google Calendar
       </h3>
-      <p className="text-body-md text-text-muted mt-1">Tugas GetDone otomatis muncul di kalender khusus "GetDone" di Google Calendar Anda, dan sebaliknya. Google hanya dipakai untuk sinkronisasi, bukan untuk login.</p>
+      <p className="text-body-md text-text-muted mt-1">Tugas GetDone otomatis muncul di kalender khusus "GetDone" di Google Calendar Anda, dan sebaliknya. Sinkronisasi jadwal kuliah dapat diaktifkan terpisah dari halaman Mata Kuliah.</p>
 
       {msg && <p role="status" className={`mt-3 text-body-md ${msg.ok ? "text-primary" : "text-error"}`}>{msg.text}</p>}
 

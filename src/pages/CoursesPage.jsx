@@ -4,15 +4,20 @@ import { SkeletonCard } from "../components/common/Skeleton.jsx";
 import AddCourseModal from "../components/courses/AddCourseModal.jsx";
 import CourseCard from "../components/courses/CourseCard.jsx";
 import CourseDetailModal from "../components/courses/CourseDetailModal.jsx";
+import WeeklyTimetable from "../components/courses/WeeklyTimetable.jsx";
 import { useCourses } from "../hooks/useCourses.js";
 import { useConfirm } from "../context/ConfirmContext.jsx";
 import { usePageMeta } from "../hooks/usePageMeta.js";
 import { useTasks } from "../hooks/useTasks.js";
+import { useSchedules } from "../hooks/useSchedules.js";
 import { DAYS, nextOccurrence, withTaskMetrics } from "../services/courseService.js";
+import { flushSync, resolveServerId } from "../services/remoteSync.js";
+import { scheduleToPayload } from "../services/scheduleService.js";
 import { resolveOnboardingPeriod } from "../services/onboardingService.js";
 import { loadPreferences } from "../services/preferencesService.js";
 import { getOnboarding } from "../services/academicData.js";
 import { formatLongDate } from "../utils/formatDate.js";
+import { toast } from "sonner";
 
 const MAX_SKS = 24;
 const SEMESTER_TABS = [
@@ -49,12 +54,22 @@ export default function CoursesPage() {
   }, []);
 
   const { tasks } = useTasks();
+  const {
+    enabled: schedulesEnabled,
+    add: addSchedule,
+    refresh: refreshSchedules,
+    hideCourse: hideCourseSchedules,
+    stageCourseSchedules,
+    discardStagedSchedules,
+  } = useSchedules();
+  const confirm = useConfirm();
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState(() => loadPreferences().coursesDefaultSort);
   const [filter, setFilter] = useState("all");
   const [semesterFilter, setSemesterFilter] = useState(() => loadPreferences().coursesDefaultSemester);
   const [menuId, setMenuId] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
+  const [showTimetable, setShowTimetable] = useState(false);
   const [detailId, setDetailId] = useState(null);
   const [editing, setEditing] = useState(null); // { id, fromDetail }
 
@@ -100,10 +115,59 @@ export default function CoursesPage() {
     .filter((c) => c.day === todayName)
     .sort((a, b) => String(a.time).localeCompare(String(b.time)));
 
-  const handleSubmit = (form) => {
-    const message = addCourse(form);
-    if (!message) setModalOpen(false);
-    return message;
+  const handleSubmit = async (form) => {
+    const { schedules: scheduleRows = [], ...courseForm } = form;
+    const course = addCourse(courseForm);
+    if (typeof course === "string") return course;
+    if (!course?.id) return "Mata kuliah tidak dapat disimpan.";
+
+    const stagedIds = stageCourseSchedules(course, scheduleRows);
+    setModalOpen(false);
+
+    if (!schedulesEnabled) {
+      discardStagedSchedules(stagedIds);
+      toast.error("Mata kuliah tersimpan, tetapi jadwal perlu koneksi akun untuk disimpan dan diekspor.");
+      return null;
+    }
+
+    try {
+      await flushSync();
+      const courseId = resolveServerId(course.id);
+      if (courseId === String(course.id)) {
+        throw new Error("Mata kuliah belum tersimpan ke server. Periksa koneksi, lalu coba lagi.");
+      }
+
+      for (const [index, schedule] of scheduleRows.entries()) {
+        const payload = scheduleToPayload({ ...schedule, course_id: courseId });
+        try {
+          await addSchedule(payload, stagedIds[index]);
+        } catch (error) {
+          if (error.code !== "schedule_conflict") throw error;
+          const conflicts = (error.data?.conflicts || [])
+            .map((item) => `${item.course_title} (${item.start_time}–${item.end_time})`)
+            .join(", ");
+          const keep = await confirm({
+            title: "Jadwal Bertabrakan",
+            message: `Jadwal ${schedule.day} ${schedule.start_time}–${schedule.end_time} bertabrakan${conflicts ? ` dengan ${conflicts}` : ""}. Tetap simpan?`,
+            confirmText: "Simpan Tetap",
+            cancelText: "Ubah Jam",
+            variant: "warning",
+          });
+          if (!keep) {
+            discardStagedSchedules(stagedIds);
+            removeCourse(course.id, { silent: true });
+            toast.error("Mata kuliah tidak ditambahkan karena jadwal bertabrakan. Coba lagi dengan jam yang berbeda.");
+            return null;
+          }
+          await addSchedule(scheduleToPayload({ ...schedule, course_id: courseId }, true), stagedIds[index]);
+        }
+      }
+      void refreshSchedules();
+    } catch (error) {
+      discardStagedSchedules(stagedIds);
+      toast.error(error?.message || "Mata kuliah tersimpan, tetapi jadwalnya belum dapat disimpan.");
+    }
+    return null;
   };
   const editingCourse = editing ? courses.find((c) => String(c.id) === String(editing.id)) : null;
   const detailCourse = detailId ? courses.find((c) => String(c.id) === String(detailId)) : null;
@@ -115,18 +179,22 @@ export default function CoursesPage() {
     }
     return message;
   };
-  const confirm = useConfirm();
   const handleDelete = async (id) => {
     setMenuId(null);
     const target = courses.find((c) => String(c.id) === String(id));
     const ok = await confirm({
       title: "Hapus Mata Kuliah?",
-      message: `Mata kuliah "${target?.name || "ini"}" akan dihapus dari daftar studi Anda.`,
+      message: `Mata kuliah "${target?.name || "ini"}" beserta seluruh jadwalnya akan dihapus dari GetDone dan Google Calendar.`,
       confirmText: "Hapus",
       cancelText: "Batal",
       variant: "danger",
     });
-    if (ok) removeCourse(id);
+    if (ok) {
+      hideCourseSchedules(id);
+      removeCourse(id);
+      await flushSync();
+      await refreshSchedules();
+    }
   };
 
   return (
@@ -161,16 +229,23 @@ export default function CoursesPage() {
               </div>
             </div>
             <div className="flex flex-wrap items-center gap-space-sm">
-              <button className="inline-flex items-center gap-space-xs px-space-md py-2.5 rounded-xl bg-surface-container-high text-on-surface font-label-lg text-label-lg hover:bg-surface-container-highest transition-colors shadow-sm" type="button">
-                <span className="material-symbols-outlined text-[18px]">calendar_month</span>
-                <span>Jadwal Mingguan</span>
+              <button className="inline-flex items-center gap-space-xs px-space-md py-2.5 rounded-xl bg-surface-container-high text-on-surface font-label-lg text-label-lg hover:bg-surface-container-highest transition-colors shadow-sm" type="button" onClick={() => setShowTimetable((value) => !value)}>
+                <span className="material-symbols-outlined text-[18px]">{showTimetable ? "school" : "calendar_month"}</span>
+                <span>{showTimetable ? "Daftar Mata Kuliah" : "Jadwal Mingguan"}</span>
               </button>
-              <button className="inline-flex items-center gap-space-xs px-space-lg py-2.5 rounded-xl bg-primary-container text-on-primary font-label-lg text-label-lg hover:bg-cta-hover transition-all shadow-md hover:shadow-lg active:scale-[0.99]" id="open-modal-btn" type="button" onClick={() => setModalOpen(true)}>
-                <span className="material-symbols-outlined text-[20px]">add</span>
-                <span>Tambah Mata Kuliah</span>
-              </button>
+              {!showTimetable && (
+                <button className="inline-flex items-center gap-space-xs px-space-lg py-2.5 rounded-xl bg-primary-container text-on-primary font-label-lg text-label-lg hover:bg-cta-hover transition-all shadow-md hover:shadow-lg active:scale-[0.99]" id="open-modal-btn" type="button" onClick={() => setModalOpen(true)}>
+                  <span className="material-symbols-outlined text-[20px]">add</span>
+                  <span>Tambah Mata Kuliah</span>
+                </button>
+              )}
             </div>
           </div>
+
+          {showTimetable ? (
+            <WeeklyTimetable courses={courses} coursesLoading={coursesLoading} onDeleteCourse={handleDelete} />
+          ) : (
+            <>
 
           <div className="bg-surface-clean rounded-xl p-space-md shadow-sm flex flex-col md:flex-row items-stretch md:items-center justify-between gap-space-md">
             <div className="relative flex-1 max-w-lg">
@@ -310,6 +385,8 @@ export default function CoursesPage() {
               )}
             </div>
           </div>
+            </>
+          )}
         </div>
         {modalOpen && <AddCourseModal onClose={() => setModalOpen(false)} onSubmit={handleSubmit} />}
         {editingCourse && <AddCourseModal initial={editingCourse} onClose={() => { if (editing.fromDetail) setDetailId(editing.id); setEditing(null); }} onSubmit={handleEditSubmit} />}

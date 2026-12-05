@@ -36,7 +36,7 @@ export default function ConfirmModal({
 
   return (
     <div
-      className="fixed inset-0 z-[9998] flex items-center justify-center bg-on-surface/45 backdrop-blur-sm p-4"
+      className="fixed inset-0 z-[9998] flex items-center justify-center bg-black/35 backdrop-blur-sm p-4 dark:bg-black/55"
       role="dialog"
       aria-modal="true"
       aria-labelledby="gd-confirm-title"

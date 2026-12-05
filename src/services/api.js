@@ -44,7 +44,12 @@ api.interceptors.response.use(
     const fieldErrors = error.response?.data?.errors;
     const firstFieldError = fieldErrors && Object.values(fieldErrors).flat()[0];
     const message = firstFieldError || error.response?.data?.message || (error.request ? "Server tidak dapat dihubungi. Periksa Laravel dan koneksi database." : error.message);
-    return Promise.reject(Object.assign(new Error(message), { status: error.response?.status }));
+    // `code` (mis. schedule_conflict) & `data` (mis. daftar jadwal bertabrakan) diteruskan agar UI bisa menanganinya.
+    return Promise.reject(Object.assign(new Error(message), {
+      status: error.response?.status,
+      code: error.response?.data?.code || null,
+      data: error.response?.data?.data ?? null,
+    }));
   },
 );
 

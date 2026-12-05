@@ -27,9 +27,9 @@ export function useCourses() {
   }, []);
 
   const removeCourse = useCallback(
-    (id) => {
+    (id, { silent = false } = {}) => {
       commit((list) => list.filter((c) => String(c.id) !== String(id)));
-      toast.success("Mata kuliah berhasil dihapus.");
+      if (!silent) toast.success("Mata kuliah berhasil dihapus.");
     },
     [commit],
   );
@@ -64,7 +64,7 @@ export function useCourses() {
       }
       commit((list) => [...list, result.course]);
       toast.success("Mata kuliah berhasil ditambahkan.");
-      return null;
+      return result.course;
     },
     [courses, commit],
   );

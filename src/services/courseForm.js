@@ -52,7 +52,7 @@ export function validateCourseForm(form, others = [], original = null) {
   const tm = f.time.match(TIME_RE);
   if (changed("name") && f.name.length < 3) return "Nama mata kuliah minimal 3 karakter.";
   if (changed("code") && f.code && !/^[A-Z0-9-]{2,12}$/.test(f.code)) return "Kode hanya huruf/angka (2-12 karakter), contoh: CS405.";
-  if (changed("lecturer") && f.lecturer.length < 3) return "Nama dosen pengampu wajib diisi.";
+  if (changed("lecturer") && f.lecturer && f.lecturer.length < 3) return "Nama dosen pengampu minimal 3 karakter.";
   if (changed("day") && !DAYS.slice(1, 7).includes(f.day)) return "Hari atau SKS tidak valid.";
   if (changed("sks") && ![1, 2, 3, 4, 5, 6].includes(f.sks)) return "Hari atau SKS tidak valid.";
   if (changed("time") && (!tm || +tm[1] > 23 || +tm[3] > 23 || +tm[2] > 59 || +tm[4] > 59)) return "Format waktu: 08:00 - 10:30 (opsional WITA).";
