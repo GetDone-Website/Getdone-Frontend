@@ -54,6 +54,12 @@ Frontend Single Page Application (SPA) untuk **GetDone — Academic Clarity Syst
    ```
    Aplikasi dapat diakses di `http://localhost:5173`.
 
+   **Menjalankan backend + frontend sekaligus (satu perintah):**
+   ```bash
+   npm run dev:all
+   ```
+   Perintah ini menjalankan `php artisan serve --port=4000` di folder `Getdone-Backend` dan Vite di folder ini dalam satu terminal (log diberi label `[api]` dan `[web]`). Syaratnya folder `Getdone-Backend` berdampingan dengan `Getdone-Frontend`, sudah `composer install`, dan memiliki `.env`. Tekan `Ctrl+C` sekali untuk menghentikan keduanya. Lokasi backend lain dapat diatur dengan variabel `GETDONE_BACKEND_DIR`.
+
 5. **Build untuk produksi**
    ```bash
    npm run build

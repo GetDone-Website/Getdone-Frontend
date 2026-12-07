@@ -166,7 +166,7 @@ body.gd-sidebar-collapsed .gd-sidebar-toggle { left: 1rem; }
 .gd-step-button { cursor: pointer; }
 .gd-step-button:disabled { opacity: .5; cursor: not-allowed; }
 .gd-arrear-row input, .gd-course-composer input { width: 100%; padding: .7rem .8rem; }
-.gd-arrear-row select { width: 100%; }
+.gd-arrear-row select { width: 100%; padding: .7rem .8rem; }
 .gd-arrear-remove {
   align-self: center;
   display: inline-flex;
@@ -179,6 +179,9 @@ body.gd-sidebar-collapsed .gd-sidebar-toggle { left: 1rem; }
   cursor: pointer;
 }
 .gd-arrear-remove:hover { background: rgba(186, 26, 26, .08); }
+/* Ikon hapus sejajar dengan tinggi kolom input pada baris tanggungan. */
+.gd-arrear-row input, .gd-arrear-row select { height: 3.1rem; }
+.gd-arrear-row .gd-arrear-remove { width: 3.1rem; height: 3.1rem; justify-self: end; }
 .gd-course-summary {
   padding: .9rem 1rem;
   border-radius: .85rem;

@@ -23,12 +23,6 @@ const SECTION_TITLE = "font-headline-sm text-headline-sm text-on-surface";
 const TOGGLE_TRACK =
   "w-11 h-6 bg-surface-container-highest peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-surface-clean after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-primary-container";
 
-function sksStatus(value) {
-  if (value < 15) return { text: "Beban Belajar Ringan", cls: "text-secondary" };
-  if (value <= 20) return { text: "Beban Seimbang & Ideal", cls: "text-state-done" };
-  return { text: "Beban Intensif & Padat", cls: "text-state-urgent" };
-}
-
 let rowCounter = 0;
 const newArrear = () => ({ key: `a${++rowCounter}`, name: "", code: "", credits: "" });
 
@@ -53,17 +47,16 @@ export default function OnboardingPage() {
   const [step, setStep] = useState(1);
   const [error, setError] = useState("");
   const cardRef = useRef(null);
+  const topRef = useRef(null);
   const entryYearRef = useRef(null);
 
   // Langkah 1
   const [entryYear, setEntryYear] = useState("");
   const [term, setTerm] = useState(currentTerm);
   // Langkah 2
-  const [targetSks, setTargetSks] = useState(18);
-  // Langkah 3
   const [arrears, setArrears] = useState([]);
   const [noArrears, setNoArrears] = useState(false);
-  // Langkah 4 (mulai kosong agar tidak memaksa mata kuliah templat ke akun baru)
+  // Langkah 3 (mulai kosong agar tidak memaksa mata kuliah templat ke akun baru)
   const [courses, setCourses] = useState([]);
   const [composer, setComposer] = useState({ name: "", code: "", credits: "3" });
   const [composerError, setComposerError] = useState("");
@@ -73,17 +66,12 @@ export default function OnboardingPage() {
   const yearNumber = Number(entryYear);
   const yearEntered = entryYear !== "" && Number.isInteger(yearNumber);
   const yearInvalid = yearEntered && (yearNumber > academicStartYear || yearNumber < MIN_ENTRY_YEAR);
-  const status = sksStatus(targetSks);
-
-  const arrearsSks = noArrears ? 0 : arrears.reduce((sum, r) => sum + (Number(r.credits) || 0), 0);
-  const coursesSks = courses.reduce((sum, c) => sum + c.credits, 0);
-  const totalSks = arrearsSks + coursesSks;
-  const overTarget = totalSks > targetSks;
 
   const goToStep = (next) => {
-    setStep(Math.max(1, Math.min(4, next)));
+    setStep(Math.max(1, Math.min(3, next)));
     setError("");
-    cardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    // Gulir ke awal halaman (logo + indikator langkah) agar indikator tidak terpotong di atas.
+    topRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   const fail = (atStep, message) => {
     if (step !== atStep) goToStep(atStep);
@@ -124,12 +112,12 @@ export default function OnboardingPage() {
   const validateArrears = () => {
     if (noArrears) return true;
     if (arrears.length === 0) {
-      fail(3, "Langkah ini perlu dikonfirmasi: tambahkan mata kuliah yang belum lulus atau centang bahwa tidak ada tanggungan.");
+      fail(2, "Langkah ini perlu dikonfirmasi: tambahkan mata kuliah yang belum lulus atau centang bahwa tidak ada tanggungan.");
       return false;
     }
     for (const row of arrears) {
-      if (!row.name.trim()) return fail(3, "Isi nama semua mata kuliah tanggungan terlebih dahulu."), false;
-      if (!row.credits) return fail(3, "Pilih jumlah SKS untuk setiap mata kuliah tanggungan."), false;
+      if (!row.name.trim()) return fail(2, "Isi nama semua mata kuliah tanggungan terlebih dahulu."), false;
+      if (!row.credits) return fail(2, "Pilih jumlah SKS untuk setiap mata kuliah tanggungan."), false;
     }
     return true;
   };
@@ -167,24 +155,11 @@ export default function OnboardingPage() {
       ? []
       : arrears.map((r) => ({ name: r.name.trim(), code: r.code.trim(), credits: Number(r.credits) }));
     const savedCourses = skipCurrentCourses ? [] : courses.map((c) => ({ name: c.name, code: c.code, credits: c.credits }));
-    const plannedArrears = savedArrears.reduce((sum, c) => sum + c.credits, 0);
-    const plannedCourses = savedCourses.reduce((sum, c) => sum + c.credits, 0);
-    if (!skipCurrentCourses && plannedArrears + plannedCourses > targetSks) {
-      const proceed = await confirm({
-        title: "Melebihi Target SKS",
-        message: `Total rencana adalah ${plannedArrears + plannedCourses} SKS, melebihi target ${targetSks} SKS. Tetap simpan rencana ini?`,
-        confirmText: "Ya, Simpan",
-        cancelText: "Periksa Lagi",
-        variant: "warning",
-      });
-      if (!proceed) return goToStep(4);
-    }
     const saved = saveOnboarding({
       entryYear: yearNumber,
       academicStartYear,
       semesterTerm: term,
       activeSemester,
-      targetSks,
       arrears: savedArrears,
       courses: savedCourses,
       skippedCurrentCourses: skipCurrentCourses,
@@ -193,7 +168,7 @@ export default function OnboardingPage() {
       savedAt: new Date().toISOString(),
     });
     if (!saved) {
-      fail(4, "Penyimpanan lokal gagal. Periksa pengaturan penyimpanan browser, lalu coba lagi.");
+      fail(3, "Penyimpanan lokal gagal. Periksa pengaturan penyimpanan browser, lalu coba lagi.");
       toast.error("Gagal menyimpan konfigurasi onboarding.");
       return;
     }
@@ -213,8 +188,7 @@ export default function OnboardingPage() {
       }
       return goToStep(2);
     }
-    if (step === 2) return goToStep(3);
-    if (step === 3) return validateArrears() && goToStep(4);
+    if (step === 2) return validateArrears() && goToStep(3);
     return finishSetup(false);
   };
 
@@ -234,7 +208,7 @@ export default function OnboardingPage() {
   return (
     <main className="w-full bg-background min-h-screen">
       <div className="flex flex-col w-full">
-        <div className="relative w-full overflow-hidden py-10 px-4 sm:px-6 lg:px-8">
+        <div ref={topRef} className="relative w-full overflow-hidden py-10 px-4 sm:px-6 lg:px-8">
           <div className="absolute -top-32 -left-32 w-96 h-96 bg-primary-fixed-dim/20 rounded-full blur-3xl pointer-events-none"></div>
           <div className="absolute -bottom-32 -right-32 w-96 h-96 bg-tertiary-fixed-dim/30 rounded-full blur-3xl pointer-events-none"></div>
           <div className="max-w-4xl mx-auto flex flex-col gap-8 relative z-10">
@@ -390,66 +364,18 @@ export default function OnboardingPage() {
               {/* ---------- Langkah 2 ---------- */}
               {step === 2 && (
                 <section className="flex flex-col gap-4">
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-2">
-                      <span className="w-2 h-5 bg-primary-container rounded-full"></span>
-                      <h2 className={SECTION_TITLE}>2. Target Beban SKS Semester Ini</h2>
-                    </div>
-                    <div className="flex items-center gap-2 px-3 py-1 bg-surface-container rounded-full">
-                      <span className="w-2.5 h-2.5 rounded-full bg-state-done animate-pulse"></span>
-                      <span className={`font-label-md text-label-md ${status.cls}`} id="sks-status">{status.text}</span>
-                    </div>
-                  </div>
-                  <div className="bg-surface-container-low p-6 rounded-xl flex flex-col gap-6">
-                    <div className="flex items-baseline justify-between">
-                      <div>
-                        <span className="font-display-lg text-display-lg text-primary tracking-tight" id="sks-value">{targetSks}</span>
-                        <span className="font-headline-sm text-headline-sm text-text-muted ml-1">/ 24 SKS Max</span>
-                      </div>
-                      <div className="text-right">
-                        <span className="font-label-md text-label-md text-text-muted block">Estimasi Waktu Belajar Mandiri</span>
-                        <span className="font-headline-sm text-headline-sm text-on-surface" id="study-hours">~{Math.round(targetSks * 1.5)} Jam / Minggu</span>
-                      </div>
-                    </div>
-                    <div className="flex flex-col gap-2">
-                      <input
-                        className="w-full h-2 bg-surface-container-highest rounded-lg appearance-none cursor-pointer accent-primary-container"
-                        id="sks-range" max="24" min="10" type="range" value={targetSks}
-                        onChange={(e) => setTargetSks(Number.parseInt(e.target.value, 10))}
-                      />
-                      <div className="flex justify-between font-label-sm text-label-sm text-text-muted px-1">
-                        <span>10 SKS (Santai)</span>
-                        <span>18 SKS (Standar)</span>
-                        <span>24 SKS (Maksimal)</span>
-                      </div>
-                    </div>
-                    <div className="w-full bg-surface-clean p-4 rounded-xl flex items-center gap-4 shadow-xs">
-                      <div className="w-10 h-10 rounded-lg bg-primary-fixed flex items-center justify-center text-primary-container shrink-0">
-                        <span className="material-symbols-outlined">insights</span>
-                      </div>
-                      <p className="font-body-sm text-body-sm text-on-surface-variant">
-                        Mengambil 18 SKS memberi ruang ideal untuk fokus di 6 mata kuliah utama serta mempertahankan keseimbangan organisasi dan istirahat optimal.
-                      </p>
-                    </div>
-                  </div>
-                </section>
-              )}
-
-              {/* ---------- Langkah 3 ---------- */}
-              {step === 3 && (
-                <section className="flex flex-col gap-4">
                   <div className="flex flex-col gap-2">
                     <div className="flex items-center gap-2">
                       <span className="w-2 h-5 bg-primary-container rounded-full"></span>
-                      <h2 className={SECTION_TITLE}>3. Tanggungan Mata Kuliah dari Semester Sebelumnya</h2>
+                      <h2 className={SECTION_TITLE}>2. Tanggungan Mata Kuliah dari Semester Sebelumnya</h2>
                     </div>
                     <p className="font-body-sm text-body-sm text-text-muted">
-                      Catat mata kuliah yang belum lulus terlebih dahulu. SKS tanggungan akan dihitung bersama target semester ini.
+                      Catat mata kuliah yang belum lulus agar tugas dan jadwalnya ikut terkelola di GetDone.
                     </p>
                   </div>
                   <div className={`flex flex-col gap-3${noArrears ? " gd-onboarding-hidden" : ""}`}>
                     {arrears.map((row) => (
-                      <div key={row.key} className="gd-arrear-row grid grid-cols-1 md:grid-cols-3 gap-3 p-4 rounded-xl bg-surface-container-low">
+                      <div key={row.key} className="gd-arrear-row grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-3 p-4 rounded-xl bg-surface-container-low">
                         <label>Nama mata kuliah
                           <input type="text" required maxLength={120} placeholder="Contoh: Kalkulus I" value={row.name} onChange={updateArrear(row.key, "name")} autoFocus={!row.name && arrears[arrears.length - 1] === row} />
                         </label>
@@ -457,13 +383,13 @@ export default function OnboardingPage() {
                           <input type="text" maxLength={24} placeholder="Contoh: MAT101" value={row.code} onChange={updateArrear(row.key, "code")} />
                         </label>
                         <label>Jumlah SKS
-                          <select required className="px-3 py-2" value={row.credits} onChange={updateArrear(row.key, "credits")}>
+                          <select required value={row.credits} onChange={updateArrear(row.key, "credits")}>
                             <option value="">Pilih SKS</option>
                             {[1, 2, 3, 4, 5, 6].map((n) => <option key={n} value={n}>{n} SKS</option>)}
                           </select>
                         </label>
-                        <button type="button" className="gd-arrear-remove md:col-span-3" aria-label="Hapus mata kuliah tanggungan" onClick={() => setArrears((rows) => rows.filter((r) => r.key !== row.key))}>
-                          <span className="material-symbols-outlined" aria-hidden="true">delete</span> Hapus tanggungan
+                        <button type="button" className="gd-arrear-remove" aria-label="Hapus mata kuliah tanggungan" title="Hapus" onClick={() => setArrears((rows) => rows.filter((r) => r.key !== row.key))}>
+                          <span className="material-symbols-outlined" aria-hidden="true">delete</span>
                         </button>
                       </div>
                     ))}
@@ -487,20 +413,20 @@ export default function OnboardingPage() {
                   </label>
                   <div className="font-body-sm text-body-sm text-text-muted" role="status" aria-live="polite">
                     {noArrears
-                      ? "Tidak ada tanggungan yang akan ditambahkan ke perhitungan SKS."
+                      ? "Tidak ada mata kuliah tanggungan yang akan ditambahkan."
                       : "Minimal tambahkan satu mata kuliah atau konfirmasi bahwa tidak ada tanggungan."}
                   </div>
                 </section>
               )}
 
-              {/* ---------- Langkah 4 ---------- */}
-              {step === 4 && (
+              {/* ---------- Langkah 3 ---------- */}
+              {step === 3 && (
                 <>
                   <section className="flex flex-col gap-4">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
                         <span className="w-2 h-5 bg-primary-container rounded-full"></span>
-                        <h2 className={SECTION_TITLE}>4. Mata Kuliah Semester Ini (Opsional)</h2>
+                        <h2 className={SECTION_TITLE}>3. Mata Kuliah Semester Ini (Opsional)</h2>
                       </div>
                       <span className="font-label-md text-label-md text-text-muted">Opsional</span>
                     </div>
@@ -557,11 +483,6 @@ export default function OnboardingPage() {
                     <button type="button" onClick={addCourse} className="w-full py-3 rounded-xl bg-surface-container text-on-surface-variant hover:bg-surface-container-high transition-colors font-label-lg text-label-lg flex items-center justify-center gap-2" id="add-course-btn">
                       <span className="material-symbols-outlined text-body-md">add_circle</span> Tambah Mata Kuliah
                     </button>
-                    <div id="gd-course-summary" className={`gd-course-summary${overTarget ? " is-warning" : ""}`} role="status" aria-live="polite">
-                      {overTarget
-                        ? `Total perencanaan ${totalSks} SKS (${arrearsSks} SKS tanggungan + ${coursesSks} SKS mata kuliah saat ini), melebihi target ${targetSks} SKS. Periksa pilihan sebelum menyimpan.`
-                        : `Rencana saat ini: ${totalSks} dari target ${targetSks} SKS (${arrearsSks} SKS tanggungan + ${coursesSks} SKS mata kuliah semester ini).`}
-                    </div>
                   </section>
 
                   <section className="flex flex-col gap-4">
@@ -602,13 +523,13 @@ export default function OnboardingPage() {
                   </button>
                 )}
                 <div className="w-full sm:w-auto sm:ml-auto flex flex-col-reverse sm:flex-row items-center gap-4">
-                  {step === 4 && (
+                  {step === 3 && (
                     <button type="button" id="gd-skip-current-courses" onClick={() => finishSetup(true)} className="gd-course-skip w-full sm:w-auto px-6 py-3 rounded-xl font-label-lg text-label-lg text-secondary hover:bg-surface-container-high transition-colors">
                       Lewati Mata Kuliah
                     </button>
                   )}
                   <button type="button" id="gd-onboarding-continue" onClick={onContinue} className="gd-step-button w-full sm:w-auto px-8 py-3.5 rounded-xl bg-primary-container hover:bg-cta-hover text-on-primary font-label-lg text-label-lg shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2 group">
-                    <span>{step === 4 ? "Simpan & Masuk ke Dashboard Utama" : "Lanjutkan"}</span>
+                    <span>{step === 3 ? "Simpan & Masuk ke Dashboard Utama" : "Lanjutkan"}</span>
                     <span className="material-symbols-outlined text-body-md transition-transform group-hover:translate-x-1">arrow_forward</span>
                   </button>
                 </div>

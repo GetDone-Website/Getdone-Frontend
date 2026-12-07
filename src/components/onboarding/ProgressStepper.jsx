@@ -1,12 +1,11 @@
 const STEPS = [
   { label: "Tahun Masuk", icon: "calendar_month" },
-  { label: "Target SKS", icon: "tune" },
   { label: "Tanggungan", icon: "assignment_late" },
   { label: "Mata Kuliah", icon: "menu_book" },
 ];
-const FILL = ["0%", "33.333%", "66.666%", "100%"];
+const FILL = ["0%", "50%", "100%"];
 
-/** Indikator 4 langkah. Warna aktif/selesai diatur CSS (.gd-progress-active / .gd-progress-complete di features.css). */
+/** Indikator 3 langkah. Warna aktif/selesai diatur CSS (.gd-progress-active / .gd-progress-complete di features.css). */
 export default function ProgressStepper({ step }) {
   return (
     <div className="w-full max-w-2xl bg-surface-clean rounded-2xl shadow-sm px-6 py-4">

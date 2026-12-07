@@ -19,7 +19,6 @@ import { getOnboarding } from "../services/academicData.js";
 import { formatLongDate } from "../utils/formatDate.js";
 import { toast } from "sonner";
 
-const MAX_SKS = 24;
 const SEMESTER_TABS = [
   { value: "current", label: "Semester Berjalan" },
   { value: "passed", label: "Semester Sebelumnya · Lulus" },
@@ -46,12 +45,6 @@ export default function CoursesPage() {
   });
 
   const { courses, isLoading: coursesLoading, addCourse, updateCourse, removeCourse, setSemesterStatus, setContract } = useCourses();
-  const [prefs, setPrefs] = useState(() => loadPreferences());
-  useEffect(() => {
-    const onPrefs = () => setPrefs(loadPreferences());
-    window.addEventListener("getdone:preferences-changed", onPrefs);
-    return () => window.removeEventListener("getdone:preferences-changed", onPrefs);
-  }, []);
 
   const { tasks } = useTasks();
   const {
@@ -102,10 +95,8 @@ export default function CoursesPage() {
   }, [withMetrics, query, sort, filter, semesterFilter]);
 
   const current = useMemo(() => withMetrics.filter((c) => (c.semesterStatus || "current") === "current"), [withMetrics]);
-  const maxSks = prefs.maxSksLimit || MAX_SKS;
   const totalSks = current.reduce((sum, c) => sum + (Number(c.sks) || 0), 0);
   const totalActive = current.reduce((sum, c) => sum + c.active, 0);
-  const usedPct = Math.min(100, Math.round((totalSks / maxSks) * 100));
 
   const plan = getOnboarding();
   const period = resolveOnboardingPeriod(plan);
@@ -315,38 +306,8 @@ export default function CoursesPage() {
             )}
           </div>
 
-          <div className="mt-space-md grid grid-cols-1 lg:grid-cols-3 gap-gutter items-stretch">
-            <div className="bg-surface-clean rounded-xl p-space-lg shadow-sm flex flex-col justify-between">
-              <div className="flex items-center justify-between">
-                <span className="font-label-md text-label-md text-text-muted uppercase tracking-wider">Distribusi SKS Semester</span>
-                <span className="px-2 py-0.5 rounded-full bg-primary-fixed/40 text-on-primary-fixed-variant font-label-sm text-label-sm font-semibold">Target Maksimal</span>
-              </div>
-              <div className="flex items-center gap-space-lg my-space-md">
-                <div className="relative w-24 h-24 flex items-center justify-center">
-                  <svg className="w-full h-full transform -rotate-90" viewBox="0 0 36 36">
-                    <path className="text-surface-muted" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="currentColor" strokeWidth="3.5"></path>
-                    <path className="text-primary-container" d="M18 2.0845 a 15.9155 15.9155 0 0 1 0 31.831 a 15.9155 15.9155 0 0 1 0 -31.831" fill="none" stroke="currentColor" strokeDasharray={`${usedPct}, 100`} strokeLinecap="round" strokeWidth="3.5"></path>
-                  </svg>
-                  <div className="absolute flex flex-col items-center justify-center">
-                    <span className="font-headline-sm text-headline-sm font-bold text-on-surface">{totalSks}</span>
-                    <span className="font-label-sm text-label-sm text-text-muted -mt-1">/ {maxSks} SKS</span>
-                  </div>
-                </div>
-                <div className="flex flex-col gap-space-xs text-body-sm font-body-sm">
-                  <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-primary-container"></span>
-                    <span className="text-on-surface">{totalSks} SKS Diambil ({usedPct}%)</span>
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-surface-dim"></span>
-                    <span className="text-text-muted">{Math.max(0, maxSks - totalSks)} SKS Tersisa (Kapasitas Maks)</span>
-                  </div>
-                  <span className="font-label-sm text-label-sm text-state-done font-medium mt-1">IPK Semester Lalu: 3.84 (Memenuhi Syarat 24 SKS)</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-surface-clean rounded-xl p-space-lg shadow-sm lg:col-span-2 flex flex-col justify-between">
+          <div className="mt-space-md">
+            <div className="bg-surface-clean rounded-xl p-space-lg shadow-sm flex flex-col">
               <div className="flex items-center justify-between mb-space-sm">
                 <div className="flex flex-col">
                   <span className="font-label-md text-label-md text-text-muted uppercase tracking-wider">Jadwal Kuliah Hari Ini</span>
@@ -360,7 +321,7 @@ export default function CoursesPage() {
               {todayClasses.length === 0 ? (
                 <div className="p-space-md rounded-xl bg-surface-container-low font-body-sm text-body-sm text-text-muted">Tidak ada kuliah terjadwal hari ini.</div>
               ) : (
-                <div className="flex flex-col gap-space-sm">
+                <div className="grid grid-cols-1 2xl:grid-cols-2 gap-space-sm">
                   {todayClasses.map((c) => (
                     <div key={c.id} className="flex flex-col sm:flex-row items-start sm:items-center justify-between p-space-md rounded-xl bg-surface-container-low gap-space-md">
                       <div className="flex items-center gap-space-md">

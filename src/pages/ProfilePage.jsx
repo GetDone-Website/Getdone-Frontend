@@ -187,7 +187,7 @@ export default function ProfilePage() {
             <>
               <div className="gd-profile-metric">
                 <span>SKS Semester Berjalan</span><strong id="profile-total-sks">{p.currentSks} SKS</strong>
-                <p className="gd-profile-note" id="profile-target-sks">{p.targetSks ? `Target semester: ${p.targetSks} SKS` : "Target SKS belum diatur"}</p>
+                <p className="gd-profile-note" id="profile-target-sks">Dihitung dari mata kuliah semester berjalan</p>
               </div>
               <div className="gd-profile-metric">
                 <span>Mata Kuliah Semester Ini</span><strong id="profile-course-count">{p.currentCourseCount}</strong>
@@ -393,7 +393,6 @@ export default function ProfilePage() {
             <dl className="gd-profile-info">
               <Info id="profile-total-sks-all" label="Total SKS seluruh catatan" value={`${p.allSks} SKS`} />
               <Info id="profile-failed-courses" label="Mata kuliah tanggungan" value={`${p.failedCount} mata kuliah`} />
-              <Info id="profile-target-sks-detail" label="Target SKS semester ini" value={p.targetSks ? `${p.targetSks} SKS` : "Belum diatur"} />
               <Info id="profile-planned-sks" label="Rencana SKS terpakai" value={`${p.plannedSks} SKS`} />
             </dl>
             <p className="gd-profile-note mt-space-md">Ringkasan dihitung dari data lokal demo. Data ini belum diverifikasi oleh sistem akademik kampus.</p>

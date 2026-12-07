@@ -38,7 +38,9 @@ test("visi dan deskripsi lebih dari 2000 karakter ditolak", () => {
 
 test("nama, dosen, kode, hari/SKS, dan waktu tetap divalidasi seperti sebelumnya", () => {
   assert.equal(validateCourseForm({ ...base, name: "ab" }, others), "Nama mata kuliah minimal 3 karakter.");
-  assert.equal(validateCourseForm({ ...base, lecturer: "" }, others), "Nama dosen pengampu wajib diisi.");
+  // dosen opsional; jika diisi minimal 3 karakter
+  assert.equal(validateCourseForm({ ...base, lecturer: "" }, others), null);
+  assert.equal(validateCourseForm({ ...base, lecturer: "ab" }, others), "Nama dosen pengampu minimal 3 karakter.");
   assert.match(validateCourseForm({ ...base, code: "!!" }, others), /Kode/);
   assert.equal(validateCourseForm({ ...base, day: "Minggu" }, others), "Hari atau SKS tidak valid.");
   assert.match(validateCourseForm({ ...base, time: "pagi" }, others), /Format waktu/);
