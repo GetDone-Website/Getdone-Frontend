@@ -17,8 +17,8 @@ body.auth-page main { padding-bottom: 0; }
 .gd-settings-toggle .material-symbols-outlined { font-size: 18px; }
 
 /* Lipat dengan grid-template-rows supaya tinggi beranimasi tanpa JS; elemen tetap ter-mount (audio YouTube tidak putus). */
-.gd-collapsible { display: grid; grid-template-rows: 1fr; width: 100%; transition: grid-template-rows .28s ease, margin .28s ease; }
-.gd-collapsible > .gd-collapsible-inner { min-height: 0; overflow: hidden; }
+.gd-collapsible { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: 1fr; width: 100%; transition: grid-template-rows .28s ease, margin .28s ease; }
+.gd-collapsible > .gd-collapsible-inner { min-width: 0; min-height: 0; overflow: hidden; }
 .gd-collapsible.is-collapsed { grid-template-rows: 0fr; }
 .gd-collapsible.is-collapsed > .gd-collapsible-inner { visibility: hidden; transition: visibility 0s linear .28s; }
 .gd-collapsible:not(.is-collapsed) > .gd-collapsible-inner { overflow: visible; transition-delay: .28s; }

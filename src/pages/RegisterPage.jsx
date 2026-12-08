@@ -76,7 +76,7 @@ export default function RegisterPage() {
                 <div className="absolute -top-12 -left-12 w-96 h-96 bg-primary-fixed-dim/20 rounded-full blur-3xl pointer-events-none"></div>
                 <div className="absolute -bottom-16 -right-12 w-80 h-80 bg-state-progress/15 rounded-full blur-3xl pointer-events-none"></div>
                 <div className="relative w-full grid grid-cols-1 lg:grid-cols-12 rounded-xl overflow-hidden shadow-xl bg-surface-clean">
-                  <div className="lg:col-span-5 bg-surface-container p-6 sm:p-10 lg:p-12 flex flex-col justify-between relative overflow-hidden">
+                  <div className="lg:col-span-5 bg-surface-container p-6 sm:p-10 lg:p-12 flex flex-col justify-center relative overflow-hidden">
                     <div className="absolute -right-10 -bottom-10 opacity-5 pointer-events-none text-primary">
                       <span className="material-symbols-outlined text-[280px]">school</span>
                     </div>
@@ -131,34 +131,6 @@ export default function RegisterPage() {
                               Draft skripsi, artefak tugas, dan repositori riset aman
                               dengan standar enkripsi end-to-end.
                             </p>
-                          </div>
-                        </div>
-                      </div>
-                    </div>
-                    <div className="mt-8 pt-6">
-                      <div className="p-4 rounded-xl bg-surface-clean shadow-md">
-                        <div className="flex items-center justify-between mb-3">
-                          <div className="flex items-center gap-2">
-                            <span className="material-symbols-outlined text-primary text-base">donut_large</span>
-                            <span className="font-label-md text-label-md text-on-surface uppercase tracking-wide">Capaian Pekanan</span>
-                          </div>
-                          <span className="font-label-md text-label-md text-state-done font-bold bg-surface-container-low px-2 py-0.5 rounded-md">86% Tuntas</span>
-                        </div>
-                        <div className="w-full bg-surface-muted h-2 rounded-full overflow-hidden mb-3">
-                          <div className="bg-primary-container h-full rounded-full transition-all duration-500" style={{"width": "86%"}}></div>
-                        </div>
-                        <div className="grid grid-cols-3 gap-2 text-center pt-2">
-                          <div className="bg-surface-container-low p-2 rounded-lg">
-                            <span className="block font-headline-sm text-headline-sm text-primary font-bold">18</span>
-                            <span className="block font-label-sm text-label-sm text-text-muted">Tugas Selesai</span>
-                          </div>
-                          <div className="bg-surface-container-low p-2 rounded-lg">
-                            <span className="block font-headline-sm text-headline-sm text-state-done font-bold">14.5j</span>
-                            <span className="block font-label-sm text-label-sm text-text-muted">Jam Fokus</span>
-                          </div>
-                          <div className="bg-surface-container-low p-2 rounded-lg">
-                            <span className="block font-headline-sm text-headline-sm text-on-surface font-bold">3.94</span>
-                            <span className="block font-label-sm text-label-sm text-text-muted">Target IPK</span>
                           </div>
                         </div>
                       </div>
