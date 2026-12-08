@@ -10,6 +10,7 @@ import { usePageMeta } from "../hooks/usePageMeta.js";
 import { useConfirm } from "../context/ConfirmContext.jsx";
 import { useCompletedTasks, useTasks, useTrashedTasks } from "../hooks/useTasks.js";
 import { courseLabel, getCourses, resolveCourseId, taskMatchesCourse } from "../services/academicData.js";
+import { isCurrentCourse } from "../services/courseService.js";
 import { loadPreferences } from "../services/preferencesService.js";
 import { STATUS } from "../services/taskService.js";
 import { API_ENABLED } from "../services/api.js";
@@ -79,9 +80,11 @@ export default function TasksPage() {
   const requestedCourse = searchParams.get("course") || "all";
   const requestedId = requestedCourse === "all" ? "all" : resolveCourseId(requestedCourse, academicCourses);
 
+  const activeCourses = useMemo(() => academicCourses.filter(isCurrentCourse), [academicCourses]);
+
   const createOptions = useMemo(() => API_ENABLED
-    ? [{ value: "", label: "Tanpa mata kuliah" }, ...academicCourses.map((c) => ({ value: String(c.id), label: c.name }))]
-    : mergeOptions(LEGACY_CREATE, academicCourses), [academicCourses]);
+    ? [{ value: "", label: "Tanpa mata kuliah" }, ...activeCourses.map((c) => ({ value: String(c.id), label: c.name }))]
+    : mergeOptions(LEGACY_CREATE, activeCourses), [activeCourses]);
   const filterOptions = useMemo(() => {
     const options = API_ENABLED ? academicCourses.map((c) => ({ value: String(c.id), label: c.name })) : mergeOptions(LEGACY_FILTER, academicCourses);
     if (requestedId !== "all" && !options.some((o) => o.value === requestedId)) {
@@ -120,7 +123,7 @@ export default function TasksPage() {
     const q = query.toLowerCase().trim();
     return base.filter(
       (t) =>
-        (!q || t.title.toLowerCase().includes(q) || courseLabel(t.course, academicCourses).toLowerCase().includes(q)) &&
+        (!q || t.title.toLowerCase().includes(q) || (t.desc || "").toLowerCase().includes(q) || courseLabel(t.course, academicCourses).toLowerCase().includes(q)) &&
         taskMatchesCourse(t.course, courseFilter, academicCourses),
     );
   }, [serverCompleted, tasks, query, courseFilter, academicCourses]);
@@ -129,7 +132,7 @@ export default function TasksPage() {
     const q = query.toLowerCase().trim();
     return trashedTasks.filter(
       (t) =>
-        (!q || t.title.toLowerCase().includes(q) || courseLabel(t.course, academicCourses).toLowerCase().includes(q)) &&
+        (!q || t.title.toLowerCase().includes(q) || (t.desc || "").toLowerCase().includes(q) || courseLabel(t.course, academicCourses).toLowerCase().includes(q)) &&
         taskMatchesCourse(t.course, courseFilter, academicCourses),
     );
   }, [trashedTasks, query, courseFilter, academicCourses]);
@@ -155,7 +158,7 @@ export default function TasksPage() {
     const sortFn = makeComparator(prefs.tasksDefaultSort);
     const list = tasks.filter(
       (t) =>
-        (!q || t.title.toLowerCase().includes(q) || courseLabel(t.course, academicCourses).toLowerCase().includes(q)) &&
+        (!q || t.title.toLowerCase().includes(q) || (t.desc || "").toLowerCase().includes(q) || courseLabel(t.course, academicCourses).toLowerCase().includes(q)) &&
         taskMatchesCourse(t.course, courseFilter, academicCourses) &&
         (statusFilter === "all" || t.status === statusFilter),
     );

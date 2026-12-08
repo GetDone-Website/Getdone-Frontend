@@ -22,7 +22,7 @@ globalThis.CustomEvent = class CustomEvent {
 
 const { STORAGE_KEYS } = await import("../src/utils/constants.js");
 const { getCourses, getOnboarding } = await import("../src/services/academicData.js");
-const { importOnboardingCourses, loadCourses, saveCourses } = await import("../src/services/courseService.js");
+const { importOnboardingCourses, isCurrentCourse, loadCourses, saveCourses } = await import("../src/services/courseService.js");
 const { resolveOnboardingPeriod } = await import("../src/services/onboardingService.js");
 
 test("mata kuliah dari onboarding hanya ditarik sekali dan tidak muncul lagi setelah dihapus", () => {
@@ -113,4 +113,11 @@ test("resolveOnboardingPeriod membaca data lengkap maupun menurunkan semesterTer
   assert.equal(strippedEven.label, "Semester 4 • Genap 2025/2026");
 
   assert.equal(resolveOnboardingPeriod({}).label, null);
+});
+
+test("isCurrentCourse hanya meloloskan mata kuliah semester berjalan (bukan passed/failed)", () => {
+  assert.equal(isCurrentCourse({ name: "Pemweb", semesterStatus: "current" }), true);
+  assert.equal(isCurrentCourse({ name: "Tanpa Status" }), true);
+  assert.equal(isCurrentCourse({ name: "Basis Data", semesterStatus: "failed" }), false);
+  assert.equal(isCurrentCourse({ name: "Algoritma", semesterStatus: "passed" }), false);
 });

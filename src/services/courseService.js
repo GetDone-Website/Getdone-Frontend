@@ -16,6 +16,9 @@ export { DAYS, TIME_RE, applyCourseEdit };
 
 export const ACCENTS = ["bg-primary-container", "bg-secondary", "bg-tertiary-container", "bg-state-progress", "bg-state-done", "bg-primary"];
 
+/** Mata kuliah dianggap aktif di semester berjalan bila statusnya "current" atau belum disetel. */
+export const isCurrentCourse = (course) => (course?.semesterStatus || "current") === "current";
+
 const SEED = [
   { id: "s1", name: "Pemrograman Web Lanjut", code: "CS304", sks: 3, desc: "Full-stack React, Next.js, REST API & Arsitektur Mikroservis", lecturer: "Dr. Ir. Made Arya, M.T.", img: "https://lh3.googleusercontent.com/aida-public/AB6AXuDvwxW00Obt0pdl8DkAM98GlYYMvnUYBx3aiBd1MRaggav3nnx_wE4i9cktj8fjwZF3qZJYsKxO4IEnWmJxZk2G_ZQvFUgrAA000ukhDZzN4jbr1-kKlwo7WTk-qlVd5S_ZMjYeadj2tjZpfdfaSz2jkcKaSMJ0q2MrwemFmlbCUO7u2CcxB4Uq-5yRo2XNnsX2Y9KprA6XS90KWwDPAsw-9GK1OyKXTPWVOKcbtT6xMczKmUxtDnLAFA", day: "Senin", time: "08:00 - 10:30", room: "Lab Komputer 3", active: 3, progress: 65, accent: "bg-primary-container" },
   { id: "s2", name: "Basis Data Terdistribusi", code: "CS308", sks: 3, desc: "Replikasi, sharding, transaksi ACID, konsistensi data NoSQL", lecturer: "Ni Wayan Sri Rahayu, S.Kom., M.Cs.", img: "https://lh3.googleusercontent.com/aida-public/AB6AXuCQGhWFUrT5W7JB7_6GWIPs3gZX2gaYRLY9i80xymJxrhYNQqJ9CFeFWkdK1fa9Lo4uNhg5H7y0tPYM2WNtRPcRA6zeSl8xkGA1zWFASU_XheptMSJBswrSb3DYvjlBSM2B-sOvnIlMf1grcmjMHqf4FQbNK6-ddY1OR61JeeoYvxg_VmNSG_vJK0ngfzQ3UxY8bSn7XU46HpewLEQReukCyaW7ecYDqW9wzykgx8nEI6OBYskp1te-6Q", day: "Selasa", time: "10:45 - 13:15", room: "R. Teori 204", active: 2, progress: 50, accent: "bg-secondary" },

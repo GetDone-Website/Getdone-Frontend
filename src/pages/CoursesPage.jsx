@@ -94,6 +94,15 @@ export default function CoursesPage() {
     );
   }, [withMetrics, query, sort, filter, semesterFilter]);
 
+  const tabCounts = useMemo(() => {
+    const counts = { current: 0, passed: 0, failed: 0 };
+    courses.forEach((c) => {
+      const status = c.semesterStatus || "current";
+      if (status in counts) counts[status] += 1;
+    });
+    return counts;
+  }, [courses]);
+
   const current = useMemo(() => withMetrics.filter((c) => (c.semesterStatus || "current") === "current"), [withMetrics]);
   const totalSks = current.reduce((sum, c) => sum + (Number(c.sks) || 0), 0);
   const totalActive = current.reduce((sum, c) => sum + c.active, 0);
@@ -278,7 +287,12 @@ export default function CoursesPage() {
                 className={`gd-course-tab${semesterFilter === tab.value ? " is-active" : ""}`}
                 onClick={() => setSemesterFilter(tab.value)}
               >
-                {tab.label}
+                <span>{tab.label}</span>
+                {tabCounts[tab.value] > 0 && (
+                  <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-surface-muted text-label-sm font-semibold text-text-muted">
+                    {tabCounts[tab.value]}
+                  </span>
+                )}
               </button>
             ))}
           </div>

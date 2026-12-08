@@ -152,12 +152,14 @@ export async function fetchProfileFromServer() {
 /** Fetch daftar mata kuliah (/courses) saja. */
 export async function fetchCoursesFromServer() {
   if (!enabled()) return readJSON(STORAGE_KEYS.courses, []) || [];
+  await flushSync();
   return applyCollectionFromApi("courses", unwrap(await api.get("/courses")));
 }
 
 /** Fetch daftar tugas (/tasks) saja. */
 export async function fetchTasksFromServer() {
   if (!enabled()) return readJSON(STORAGE_KEYS.tasks, []) || [];
+  await flushSync();
   return applyCollectionFromApi("tasks", unwrap(await api.get("/tasks")));
 }
 

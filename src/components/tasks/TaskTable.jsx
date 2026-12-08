@@ -83,7 +83,12 @@ export default function TaskTable({
                       />
                     </td>
                   )}
-                  <td className="py-space-md px-space-md font-label-md text-label-md text-tertiary font-semibold">{task.title}</td>
+                  <td className="py-space-md px-space-md">
+                    <div className="font-label-md text-label-md text-tertiary font-semibold">{task.title}</div>
+                    {task.desc ? (
+                      <p className="font-body-sm text-body-sm text-text-muted line-clamp-1 mt-0.5 max-w-md">{task.desc}</p>
+                    ) : null}
+                  </td>
                   <td className="py-space-md px-space-md">
                     <span className={`px-2 py-0.5 rounded font-label-sm text-label-sm ${COURSE_BADGE[task.course] || DEFAULT_BADGE}`}>{courseName(task.course)}</span>
                   </td>

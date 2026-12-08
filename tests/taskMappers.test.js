@@ -29,9 +29,10 @@ test("taskFromApi memetakan field tugas beserta timestamp createdAt, doneAt, dan
   assert.equal(mapped.updatedAt, row.updated_at);
   assert.equal(mapped.deletedAt, row.deleted_at);
 
-  // Pastikan taskToApi tidak ikut mengirim field read-only ke payload
+  // Pastikan taskToApi tidak ikut mengirim field read-only ke payload dan menjaga description
   const payload = taskToApi(mapped);
   assert.equal("createdAt" in payload, false);
   assert.equal("deletedAt" in payload, false);
+  assert.equal(payload.description, row.description);
   assert.equal(payload.status, "completed");
 });

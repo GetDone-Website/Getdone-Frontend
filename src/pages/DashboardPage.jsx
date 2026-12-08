@@ -8,6 +8,7 @@ import { useCourses } from "../hooks/useCourses.js";
 import { usePageMeta } from "../hooks/usePageMeta.js";
 import { useTasks } from "../hooks/useTasks.js";
 import { courseLabel } from "../services/academicData.js";
+import { isCurrentCourse } from "../services/courseService.js";
 import { loadPreferences } from "../services/preferencesService.js";
 import { formatDeadline } from "../services/taskService.js";
 
@@ -80,11 +81,14 @@ export default function DashboardPage() {
     event.preventDefault();
     if (!draft.title.trim() || !draft.deadline) return;
     const res = addTask({
+      id: String(Date.now()),
       title: draft.title.trim(),
       course: draft.course,
       priority: draft.priority,
       deadline: draft.deadline,
       desc: draft.description.trim(),
+      status: "todo",
+      createdAt: new Date().toISOString(),
     });
     if (!res.ok) return toast.error(res.error || "Gagal menyimpan tugas baru.");
     toast.success("Tugas baru berhasil ditambahkan.");
@@ -97,7 +101,8 @@ export default function DashboardPage() {
     setModalOpen(true);
   };
 
-  const todayCourses = courses.filter((c) => c.semesterStatus === "current" && c.day === new Date().toLocaleDateString("id-ID", { weekday: "long" }));
+  const activeCourses = useMemo(() => courses.filter(isCurrentCourse), [courses]);
+  const todayCourses = activeCourses.filter((c) => c.day === new Date().toLocaleDateString("id-ID", { weekday: "long" }));
 
   return (
     <main className="relative w-full pt-16 bg-background px-margin py-gutter min-h-screen">
@@ -110,7 +115,7 @@ export default function DashboardPage() {
               <p className="font-body-sm text-body-sm text-text-muted max-w-xl">Status dan tugas pada halaman ini bersumber dari data akun Anda, bukan data demo.</p>
             </div>
             <div className="flex flex-wrap gap-space-sm">
-              <button type="button" onClick={() => setModalOpen(true)} className="bg-primary-container text-on-primary rounded-xl px-space-md py-space-sm font-label-lg font-semibold hover:bg-cta-hover flex items-center gap-space-xs">
+              <button type="button" onClick={() => { setDraft(newDraft()); setModalOpen(true); }} className="bg-primary-container text-on-primary rounded-xl px-space-md py-space-sm font-label-lg font-semibold hover:bg-cta-hover flex items-center gap-space-xs">
                 <span className="material-symbols-outlined">add</span>Tambah Tugas
               </button>
               <Link to="/analytics" className="bg-surface-clean text-primary rounded-xl px-space-md py-space-sm flex items-center gap-space-xs"><span className="material-symbols-outlined">timer</span> Timer</Link>
@@ -173,7 +178,7 @@ export default function DashboardPage() {
           <h2 className="font-headline-sm text-headline-sm font-bold text-on-surface mb-space-md">Tambah Tugas</h2>
           <form className="space-y-4" onSubmit={saveQuickTask}>
             <label className="block text-on-surface">Judul Tugas<input required maxLength={255} value={draft.title} onChange={(e) => setDraft((d) => ({ ...d, title: e.target.value }))} className="block w-full rounded-lg border border-border-subtle bg-surface-container-lowest p-3 mt-1" /></label>
-            <label className="block text-on-surface">Mata Kuliah<select value={draft.course} onChange={(e) => setDraft((d) => ({ ...d, course: e.target.value }))} className="block w-full rounded-lg border border-border-subtle bg-surface-container-lowest p-3 mt-1"><option value="">Tanpa mata kuliah</option>{courses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
+            <label className="block text-on-surface">Mata Kuliah<select value={draft.course} onChange={(e) => setDraft((d) => ({ ...d, course: e.target.value }))} className="block w-full rounded-lg border border-border-subtle bg-surface-container-lowest p-3 mt-1"><option value="">Tanpa mata kuliah</option>{activeCourses.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <label className="block text-on-surface">Tenggat<input type="datetime-local" required value={draft.deadline} onChange={(e) => setDraft((d) => ({ ...d, deadline: e.target.value }))} className="block w-full rounded-lg border border-border-subtle bg-surface-container-lowest p-3 mt-1" /></label>
               <label className="block text-on-surface">Prioritas<select value={draft.priority} onChange={(e) => setDraft((d) => ({ ...d, priority: e.target.value }))} className="block w-full rounded-lg border border-border-subtle bg-surface-container-lowest p-3 mt-1"><option value="high">Tinggi</option><option value="medium">Sedang</option><option value="low">Rendah</option></select></label>

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { usePomodoroContext } from "../../context/PomodoroContext.jsx";
 import { useAnimatedPresence } from "../../hooks/useAnimatedPresence.js";
@@ -46,30 +46,46 @@ function ModalShell({ open, onClose, id, containerId, title, children }) {
   );
 }
 
-const emptyForm = (course) => ({ title: "", course, priority: "high", date: "", time: "23:59" });
+const MAX_DESC_LENGTH = 2000;
+const emptyForm = (course) => ({ title: "", desc: "", course, priority: "high", date: "", time: "23:59" });
 
 export function CreateTaskModal({ open, onClose, onCreate, courseOptions, defaultCourse }) {
   const [form, setForm] = useState(() => emptyForm(defaultCourse));
   const [error, setError] = useState("");
+  const prevOpenRef = useRef(false);
   const set = (name) => (e) => setForm((f) => ({ ...f, [name]: e.target.value }));
 
-  // Pesan error lama dihapus setiap modal dibuka.
+  // Reset seluruh isian & error setiap modal dibuka baru; sinkronkan mata kuliah jika opsi baru dimuat.
   useEffect(() => {
-    if (open) setError("");
-  }, [open]);
+    const justOpened = open && !prevOpenRef.current;
+    prevOpenRef.current = open;
+    if (justOpened) {
+      setForm(emptyForm(defaultCourse ?? courseOptions[0]?.value ?? ""));
+      setError("");
+      return;
+    }
+    if (open) {
+      setForm((f) => (
+        courseOptions.some((o) => o.value === f.course)
+          ? f
+          : { ...f, course: defaultCourse ?? courseOptions[0]?.value ?? "" }
+      ));
+    }
+  }, [open, courseOptions, defaultCourse]);
 
   const close = onClose;
   const submit = (e) => {
     e.preventDefault();
     const title = form.title.trim();
+    const desc = form.desc.trim().slice(0, MAX_DESC_LENGTH);
     const time = form.time || "23:59";
     if (title.length < 3) return setError("Judul tugas minimal 3 karakter.");
     if (!courseOptions.some((o) => o.value === form.course) || !PRIORITY[form.priority]) return setError("Mata kuliah atau prioritas tidak valid.");
     if (!form.date) return setError("Batas waktu wajib diisi.");
     const deadline = `${form.date}T${time}`;
     if (new Date(deadline) < new Date()) return setError("Batas waktu tidak boleh di masa lalu.");
-    onCreate({ id: String(Date.now()), title, course: form.course, priority: form.priority, deadline, desc: "", status: "todo", createdAt: new Date().toISOString() });
-    setForm(emptyForm(courseOptions[0]?.value ?? ""));
+    onCreate({ id: String(Date.now()), title, course: form.course, priority: form.priority, deadline, desc, status: "todo", createdAt: new Date().toISOString() });
+    setForm(emptyForm(defaultCourse ?? courseOptions[0]?.value ?? ""));
     setError("");
   };
 
@@ -105,6 +121,18 @@ export function CreateTaskModal({ open, onClose, onCreate, courseOptions, defaul
             <label className={LABEL} htmlFor="f-time">Jam</label>
             <input className={INPUT} id="f-time" type="time" value={form.time} onChange={set("time")} />
           </div>
+        </div>
+        <div className="flex flex-col gap-space-xs">
+          <label className={LABEL} htmlFor="f-desc">Deskripsi Tugas <span className="font-normal text-text-muted">(opsional)</span></label>
+          <textarea
+            className={`${INPUT} placeholder-text-muted resize-y`}
+            id="f-desc"
+            maxLength={MAX_DESC_LENGTH}
+            placeholder="Tambahkan catatan, instruksi, atau detail tugas..."
+            rows={3}
+            value={form.desc}
+            onChange={set("desc")}
+          />
         </div>
         <p className="text-state-urgent font-label-md text-label-md" id="f-error" role="alert">{error}</p>
         <div className="flex items-center justify-end gap-space-md pt-space-sm">
@@ -150,9 +178,16 @@ export function EditTaskModal({ task, courseName, onClose, onSave }) {
 
 function EditForm({ task, courseName, onClose, onSave }) {
   const [title, setTitle] = useState(task.title || "");
-  const [desc, setDesc] = useState(task.desc || "");
-  const [status, setStatus] = useState(task.status);
+  const [desc, setDesc] = useState(task.desc ?? task.description ?? "");
+  const [status, setStatus] = useState(task.status || "todo");
   const [error, setError] = useState("");
+
+  useEffect(() => {
+    setTitle(task.title || "");
+    setDesc(task.desc ?? task.description ?? "");
+    setStatus(task.status || "todo");
+    setError("");
+  }, [task]);
 
   const disabledInput = `${INPUT} placeholder-text-muted opacity-60 cursor-not-allowed`;
 
@@ -175,7 +210,7 @@ function EditForm({ task, courseName, onClose, onSave }) {
 
     onSave(task.id, {
       title: cleanTitle,
-      desc: desc.trim().slice(0, 500),
+      desc: desc.trim().slice(0, MAX_DESC_LENGTH),
       status,
     });
   };
@@ -209,12 +244,12 @@ function EditForm({ task, courseName, onClose, onSave }) {
       </div>
 
       <div className="flex flex-col gap-space-xs">
-        <label className={LABEL} htmlFor="e-desc">Deskripsi</label>
+        <label className={LABEL} htmlFor="e-desc">Deskripsi Tugas <span className="font-normal text-text-muted">(opsional)</span></label>
         <textarea
-          className={`${INPUT} placeholder-text-muted`}
+          className={`${INPUT} placeholder-text-muted resize-y`}
           id="e-desc"
-          maxLength={500}
-          placeholder="Tambahkan catatan atau detail tugas..."
+          maxLength={MAX_DESC_LENGTH}
+          placeholder="Tambahkan catatan, instruksi, atau detail tugas..."
           rows={3}
           value={desc}
           onChange={(e) => setDesc(e.target.value)}
@@ -343,7 +378,7 @@ export function TaskDetailModal({ task, courseName, onClose }) {
           <div className="flex flex-col gap-1.5">
             <span className={SECTION_EYEBROW}>Deskripsi</span>
             <div className="bg-surface-container-low/70 border border-border-subtle/50 rounded-xl p-space-md font-body-md text-body-md text-tertiary whitespace-pre-line break-words leading-relaxed">
-              {current.desc ? current.desc : (
+              {(current.desc ?? current.description ?? "").trim() ? (current.desc ?? current.description) : (
                 <span className="text-text-muted italic">Tidak ada deskripsi tugas.</span>
               )}
             </div>

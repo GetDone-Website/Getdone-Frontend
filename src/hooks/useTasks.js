@@ -38,7 +38,14 @@ export function useTasks() {
 
   const addTask = useCallback(
     (task) => {
-      const { saved } = commit((list) => [...list, task]);
+      const normalized = {
+        ...task,
+        id: task.id ?? String(Date.now()),
+        status: task.status ?? "todo",
+        desc: task.desc ?? task.description ?? "",
+        createdAt: task.createdAt ?? new Date().toISOString(),
+      };
+      const { saved } = commit((list) => [...list, normalized]);
       if (saved) toast.success("Tugas baru berhasil ditambahkan.");
       else toast.error("Gagal menyimpan tugas.");
       return { ok: saved };
